@@ -74,7 +74,10 @@ dialog{border:0;border-radius:16px;padding:0;width:min(480px,calc(100vw - 20px))
 dialog::backdrop{background:#0c1c2e80}
 dialog form{padding:16px;display:grid;gap:10px}
 dialog label{display:grid;gap:3px;font-size:14px;font-weight:600}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.pair>*{min-width:0}
+.pair .to-field{grid-column:2}
+#amountRow.editing #notesField{grid-column:1/-1}
 .seg{display:flex;border:1px solid #b9c9da;border-radius:9px;overflow:hidden}
 .seg button{flex:1;border:0;border-radius:0;padding:8px 4px;font-weight:600}
 .seg button+button{border-left:1px solid #b9c9da}
@@ -164,20 +167,20 @@ fieldset input{width:auto}
    <button type="button" data-type="transfer">Transfer</button>
   </div>
   <p class="hint" id="typeHint"></p>
-  <label id="accountField">Account<select id="entryAccount"></select></label>
-  <div class="pair" id="transferFields">
-   <label>From<select id="fromAccount"></select></label>
-   <label>To<select id="toAccount"></select></label>
+  <div class="pair">
+   <label>Date<input id="entryDate" type="date"></label>
+   <label id="accountField">Account<select id="entryAccount"></select></label>
+   <label class="transfer-field">From<select id="fromAccount"></select></label>
+   <label class="transfer-field to-field">To<select id="toAccount"></select></label>
   </div>
-  <label id="amountField">Amount (₹)<input id="amount" type="number" min="0" step=".01" inputmode="decimal"></label>
-  <div class="pair" id="editAmounts">
-   <label><span id="depositLabel">Deposit (₹)</span><input id="editDeposit" type="number" min="0" step=".01" inputmode="decimal"></label>
-   <label><span id="paymentLabel">Payment (₹)</span><input id="editPayment" type="number" min="0" step=".01" inputmode="decimal"></label>
-  </div>
-  <label>Date<input id="entryDate" type="date"></label>
   <label>Description<input id="entryDescription" list="descriptionSuggestions" autocomplete="off" maxlength="240"></label>
   <datalist id="descriptionSuggestions"></datalist>
-  <label>Notes<input id="entryNotes" maxlength="500" autocomplete="off"></label>
+  <div class="pair" id="amountRow">
+   <label id="amountField">Amount (₹)<input id="amount" type="number" min="0" step=".01" inputmode="decimal"></label>
+   <label class="edit-field"><span id="depositLabel">Deposit (₹)</span><input id="editDeposit" type="number" min="0" step=".01" inputmode="decimal"></label>
+   <label class="edit-field"><span id="paymentLabel">Payment (₹)</span><input id="editPayment" type="number" min="0" step=".01" inputmode="decimal"></label>
+   <label id="notesField">Notes<input id="entryNotes" maxlength="500" autocomplete="off"></label>
+  </div>
   <div class="swatches" id="highlightField" role="group" aria-label="Highlight">Highlight</div>
   <p class="error" id="entryError" role="alert"></p>
   <div class="actions">
@@ -1079,7 +1082,7 @@ function typeHint() {
 function setEntryType(type) {
   entryType=type;
   for (const button of get('entryType').children) button.setAttribute('aria-pressed',String(button.dataset.type===type));
-  get('transferFields').hidden=type!=='transfer';
+  for (const field of document.querySelectorAll('.transfer-field')) field.hidden=type!=='transfer';
   get('accountField').hidden=type==='transfer';
   get('typeHint').textContent=typeHint();
   get('entryDescription').placeholder=type==='transfer'?'Transfer (optional)':'';
@@ -1112,7 +1115,8 @@ function openEntryDialog(record) {
   fillAccountPicker(get('toAccount'),account.kind==='card'?account.name:firstOther('card')??firstOther('bank'));
   get('entryType').hidden=Boolean(record);
   get('amountField').hidden=Boolean(record);
-  get('editAmounts').hidden=!record;
+  for (const field of document.querySelectorAll('.edit-field')) field.hidden=!record;
+  get('amountRow').classList.toggle('editing',Boolean(record));
   get('deleteEntry').hidden=!record;
   get('highlightField').hidden=!record;
   get('entryAccount').disabled=Boolean(record);
