@@ -71,6 +71,8 @@ nav.views button{flex:1;border:0;border-radius:0;background:none;padding:9px 0 1
 nav.views button[aria-pressed=true]{color:var(--blue);font-weight:650;box-shadow:inset 0 3px 0 var(--blue)}
 .fab{position:fixed;right:16px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:7;width:54px;height:54px;border-radius:50%;border:0;background:var(--blue);color:#fff;font-size:30px;line-height:1;padding:0;box-shadow:0 3px 10px #0c447c55}
 dialog{border:0;border-radius:16px;padding:0;width:min(480px,calc(100vw - 20px));max-height:calc(100dvh - 20px);color:inherit}
+/* Open forms at the top of the screen, so the keyboard doesn't cover them and nothing needs scrolling. */
+dialog[open]{margin:max(10px,env(safe-area-inset-top)) auto auto}
 dialog::backdrop{background:#0c1c2e80}
 dialog form{padding:16px;display:grid;gap:10px}
 dialog label{display:grid;gap:3px;font-size:14px;font-weight:600}
@@ -89,6 +91,10 @@ dialog label{display:grid;gap:3px;font-size:14px;font-weight:600}
 .error:empty{display:none}
 .actions{display:flex;gap:8px;align-items:center}
 .actions .spacer{flex:1}
+.actions button{white-space:nowrap}
+@media (max-width:400px){.actions{gap:6px}.actions button{padding-left:10px;padding-right:10px}}
+.saved{margin:0;color:var(--green);font-size:14px;font-weight:600}
+.saved:empty{display:none}
 .primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:650}
 .danger{color:var(--red);border-color:#e2a9a9}
 fieldset{border:0;margin:0;padding:0;display:flex;gap:16px;font-size:15px}
@@ -182,11 +188,13 @@ fieldset input{width:auto}
    <label id="notesField">Notes<input id="entryNotes" maxlength="500" autocomplete="off"></label>
   </div>
   <div class="swatches" id="highlightField" role="group" aria-label="Highlight">Highlight</div>
+  <p class="saved" id="saved" role="status"></p>
   <p class="error" id="entryError" role="alert"></p>
   <div class="actions">
    <button type="button" class="danger" id="deleteEntry">Delete</button>
    <span class="spacer"></span>
    <button type="button" id="cancelEntry">Cancel</button>
+   <button type="button" id="saveAnother">Save &amp; add another</button>
    <button type="submit" class="primary" id="saveEntry">Save</button>
   </div>
  </form>
@@ -1118,7 +1126,9 @@ function openEntryDialog(record) {
   for (const field of document.querySelectorAll('.edit-field')) field.hidden=!record;
   get('amountRow').classList.toggle('editing',Boolean(record));
   get('deleteEntry').hidden=!record;
-  get('highlightField').hidden=!record;
+  get('saveAnother').hidden=Boolean(record);
+  get('saved').textContent='';
+  get('highlightField').hidden=false;
   get('entryAccount').disabled=Boolean(record);
   get('entryTitle').textContent=record?'Edit entry':'New entry';
   if (record) {
@@ -1135,6 +1145,8 @@ function openEntryDialog(record) {
   } else {
     setEntryType('payment');
     get('entryDate').value=today();
+    chosenColor=null;
+    paintSwatches();
   }
   get('entryDialog').showModal();
   if (!record) get('amount').focus();
@@ -1157,8 +1169,10 @@ get('entryDescription').oninput=()=>{
 };
 const recordKey=record=>JSON.stringify([record.date,record.description,record.deposit,record.payment,record.notes]);
 const targetOf=record=>({row:record.row,key:recordKey(record)});
-get('entryForm').onsubmit=event=>{
-  event.preventDefault();
+get('entryForm').onsubmit=event=>{event.preventDefault();saveEntry(false);};
+get('saveAnother').onclick=()=>saveEntry(true);
+function saveEntry(another) {
+  get('saved').textContent='';
   const fail=message=>{get('entryError').textContent=message;};
   const date=get('entryDate').value;
   const description=get('entryDescription').value.trim();
@@ -1200,11 +1214,19 @@ get('entryForm').onsubmit=event=>{
     change={type:'add',account:get('entryAccount').value,entry:{date,description,notes,
       deposit:entryType==='deposit'?amount:null,payment:entryType==='payment'?amount:null}};
   }
+  if (chosenColor) change.color=chosenColor;
   if (!userChange(change)) return;
-  get('entryDialog').close();
   const shownAccount=change.type==='transfer'?change.from:change.account;
   if (shownAccount!==currentAccount().name) openAccount(shownAccount);
-};
+  if (!another) return get('entryDialog').close();
+  // Keep type, account and date; clear the rest for the next entry.
+  get('entryError').textContent='';
+  for (const id of ['amount','entryDescription','entryNotes']) get(id).value='';
+  chosenColor=null;
+  paintSwatches();
+  get('saved').textContent='Saved “'+(change.type==='transfer'?change.fromDescription:description)+'” ('+plain.format(amount)+'). Enter the next one.';
+  get('amount').focus();
+}
 get('deleteEntry').onclick=()=>{
   if (!editing) return;
   if (!confirm('Delete “'+(editing.description.trim()||'this entry')+'” from '+editing.account.name+'?')) return;
@@ -1268,12 +1290,17 @@ function applyChange(change) {
   if (change.type==='transfer') {
     const from=changeAccount(change.from), to=changeAccount(change.to);
     if (from===to) unsupported('Choose two different accounts.');
-    applyAdd(from,{date:change.date,description:change.fromDescription,deposit:null,payment:change.amount,notes:change.notes});
-    applyAdd(to,{date:change.date,description:change.toDescription,deposit:change.amount,payment:null,notes:change.notes});
+    const paid=applyAdd(from,{date:change.date,description:change.fromDescription,deposit:null,payment:change.amount,notes:change.notes});
+    const received=applyAdd(to,{date:change.date,description:change.toDescription,deposit:change.amount,payment:null,notes:change.notes});
+    if (change.color) for (const record of [paid,received]) {record.highlightColor=change.color;record.account.dirty=true;}
     return;
   }
   const account=changeAccount(change.account);
-  if (change.type==='add') return applyAdd(account,change.entry);
+  if (change.type==='add') {
+    const record=applyAdd(account,change.entry);
+    if (change.color) {record.highlightColor=change.color;account.dirty=true;}
+    return record;
+  }
   const record=findTarget(account,change.target);
   if (change.type==='edit') return applyEdit(account,record,change.fields);
   if (change.type==='delete') return applyDelete(account,record);
