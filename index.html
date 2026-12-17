@@ -60,6 +60,7 @@ main{max-width:1200px;margin:0 auto;padding:10px 12px calc(84px + env(safe-area-
 .entry .main{flex:1;min-width:0}
 .entry .desc{overflow-wrap:anywhere}
 .entry .amt{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:650;text-align:right}
+.entry .amt .bal{margin-top:2px;font-size:12px;font-weight:400;color:var(--muted)}
 .tag{display:inline-block;font-size:12px;padding:0 7px;border-radius:999px;background:var(--pale);color:var(--navy);margin-right:4px}
 .more{display:block;margin:10px auto 14px}
 .search-bar{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,190px);gap:8px;padding:12px}
@@ -960,14 +961,12 @@ function entryRow(record,withAccount) {
   if (withAccount) description.append(element('span','tag',account.name));
   description.append(document.createTextNode(record.description.trim()||'(no description)'));
   const date=element('div','date'+(record.date?'':' none'),record.date?displayDate(record.date):'No date');
-  const details=[];
-  if (!withAccount && record.balance!==null) details.push(balanceText(account,record.balance));
-  if (record.notes.trim()) details.push(record.notes.trim());
   main.append(description);
-  if (details.length) main.append(element('div','sub',details.join(' · ')));
+  if (record.notes.trim()) main.append(element('div','sub',record.notes.trim()));
   const amount=element('div','amt');
   if (record.deposit) amount.append(element('div','in','+'+plain.format(record.deposit)));
   if (record.payment) amount.append(element('div','out','−'+plain.format(record.payment)));
+  if (!withAccount && record.balance!==null) amount.append(element('div','bal',balanceText(account,record.balance)));
   row.append(date,main,amount);
   row.onclick=()=>openEntryDialog(record);
   return row;
