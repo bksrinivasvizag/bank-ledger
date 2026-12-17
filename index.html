@@ -54,6 +54,9 @@ main{max-width:1200px;margin:0 auto;padding:10px 12px calc(84px + env(safe-area-
 .warning{margin:0 12px 10px;padding:8px 10px;border-radius:8px;background:#fff1ca;color:#5c4210;font-size:14px}
 .month{padding:8px 14px 4px;font-size:13px;color:var(--muted);font-weight:650;background:#f5f8fc;border-top:1px solid var(--line)}
 .entry{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:9px 14px}
+.entry .date{flex:0 0 84px;padding-right:10px;border-right:1px solid var(--line);font-size:14px;font-variant-numeric:tabular-nums;color:#3b4a5c;white-space:nowrap}
+.entry .date.none{color:var(--muted);font-size:13px}
+@media (max-width:480px){.entry{gap:8px;padding:9px 12px}.entry .date{flex-basis:74px;padding-right:8px;font-size:13px}}
 .entry .main{flex:1;min-width:0}
 .entry .desc{overflow-wrap:anywhere}
 .entry .amt{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:650;text-align:right}
@@ -956,14 +959,16 @@ function entryRow(record,withAccount) {
   const description=element('div','desc');
   if (withAccount) description.append(element('span','tag',account.name));
   description.append(document.createTextNode(record.description.trim()||'(no description)'));
-  const details=[/^\d{4}-\d{2}-\d{2}$/.test(record.date)?displayDate(record.date):record.date||'No date'];
+  const date=element('div','date'+(record.date?'':' none'),record.date?displayDate(record.date):'No date');
+  const details=[];
   if (!withAccount && record.balance!==null) details.push(balanceText(account,record.balance));
   if (record.notes.trim()) details.push(record.notes.trim());
-  main.append(description,element('div','sub',details.join(' · ')));
+  main.append(description);
+  if (details.length) main.append(element('div','sub',details.join(' · ')));
   const amount=element('div','amt');
   if (record.deposit) amount.append(element('div','in','+'+plain.format(record.deposit)));
   if (record.payment) amount.append(element('div','out','−'+plain.format(record.payment)));
-  row.append(main,amount);
+  row.append(date,main,amount);
   row.onclick=()=>openEntryDialog(record);
   return row;
 }
