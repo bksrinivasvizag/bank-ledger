@@ -1,0 +1,1672 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#185fa5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bank Ledger">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Bank Ledger</title>
+<script src="config.js"></script>
+<style>
+:root{font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#13263a;background:#eef3f9;
+  --blue:#185fa5;--navy:#0c447c;--pale:#e6f1fb;--line:#d8e3ef;--muted:#55677a;--green:#18723a;--red:#b42323}
+*{box-sizing:border-box}
+body{margin:0}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid #b9c9da;background:#fff;color:#13263a;border-radius:8px;padding:7px 12px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #5d9ee0;outline-offset:2px}
+input,select{border:1px solid #b9c9da;border-radius:8px;padding:8px 10px;background:#fff;width:100%;min-width:0;font-size:16px}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;background:var(--blue);color:#fff;
+  padding:8px 12px;padding-top:calc(8px + env(safe-area-inset-top))}
+.logo{width:30px;height:30px;border-radius:8px;background:var(--pale);color:var(--navy);font-weight:700;display:grid;place-items:center;font-size:14px;flex:none}
+h1{font-size:18px;margin:0;font-weight:650}
+h2{font-size:17px;margin:0;font-weight:650}
+.tools{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+header button{background:var(--pale);border-color:transparent;color:var(--navy);padding:5px 10px;font-size:14px;font-weight:600}
+header .ghost{background:transparent;color:var(--pale);border-color:#6d9bcc}
+.badge{font-size:13px;padding:4px 10px;border-radius:999px;background:#d6f0de;color:#174d27;font-weight:600}
+.badge[data-state=pending],.badge[data-state=offline],.badge[data-state=signin],.badge[data-state=saving]{background:#fff1ca;color:#5c4210}
+.badge[data-state=error]{background:#fbe1e1;color:#7a1f1f}
+#status{max-width:1200px;margin:0 auto;padding:8px 14px 0;font-size:14px;color:var(--muted)}
+#status:empty{display:none}
+main{max-width:1200px;margin:0 auto;padding:10px 12px calc(84px + env(safe-area-inset-bottom))}
+.panel{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.net{padding:14px 16px;border-bottom:1px solid var(--line)}
+.net .label,.group-head,.hint,.sub,.count{font-size:13px;color:var(--muted)}
+.net strong{display:block;font-size:26px;font-weight:650;font-variant-numeric:tabular-nums}
+.group-head{display:flex;justify-content:space-between;padding:10px 16px 4px;font-weight:600}
+.acct{display:flex;justify-content:space-between;align-items:baseline;gap:10px;width:100%;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:10px 16px;text-align:left}
+.acct:hover,.entry:hover{background:#f4f8fd}
+.acct[aria-current=true]{background:var(--pale)}
+.acct .value{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.in{color:var(--green)}.out,.due{color:var(--red)}
+.add-account{margin:12px 16px 14px;width:calc(100% - 32px);background:var(--pale);border-color:#b5d4f4;color:var(--navy);font-weight:600}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:10px 12px;border-bottom:1px solid var(--line);scrollbar-width:thin}
+.chip{white-space:nowrap;border-radius:999px;padding:5px 12px;font-size:14px}
+.chip[aria-pressed=true]{background:var(--pale);border-color:var(--blue);color:var(--navy);font-weight:650}
+.account-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;padding:12px 14px}
+.account-head .value{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
+.warning{margin:0 12px 10px;padding:8px 10px;border-radius:8px;background:#fff1ca;color:#5c4210;font-size:14px}
+.month{padding:8px 14px 4px;font-size:13px;color:var(--muted);font-weight:650;background:#f5f8fc;border-top:1px solid var(--line)}
+.entry{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:9px 14px}
+.entry .main{flex:1;min-width:0}
+.entry .desc{overflow-wrap:anywhere}
+.entry .amt{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:650;text-align:right}
+.tag{display:inline-block;font-size:12px;padding:0 7px;border-radius:999px;background:var(--pale);color:var(--navy);margin-right:4px}
+.more{display:block;margin:10px auto 14px}
+.search-bar{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,190px);gap:8px;padding:12px}
+.count{padding:0 14px 8px}
+.empty{padding:16px 14px;color:var(--muted)}
+nav.views{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav.views button{flex:1;border:0;border-radius:0;background:none;padding:9px 0 10px;font-size:14px;color:var(--muted)}
+nav.views button[aria-pressed=true]{color:var(--blue);font-weight:650;box-shadow:inset 0 3px 0 var(--blue)}
+.fab{position:fixed;right:16px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:7;width:54px;height:54px;border-radius:50%;border:0;background:var(--blue);color:#fff;font-size:30px;line-height:1;padding:0;box-shadow:0 3px 10px #0c447c55}
+dialog{border:0;border-radius:16px;padding:0;width:min(480px,calc(100vw - 20px));max-height:calc(100dvh - 20px);color:inherit}
+dialog::backdrop{background:#0c1c2e80}
+dialog form{padding:16px;display:grid;gap:10px}
+dialog label{display:grid;gap:3px;font-size:14px;font-weight:600}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:flex;border:1px solid #b9c9da;border-radius:9px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;padding:8px 4px;font-weight:600}
+.seg button+button{border-left:1px solid #b9c9da}
+.seg button[aria-pressed=true]{background:var(--blue);color:#fff}
+.swatches{display:flex;gap:6px;align-items:center;font-size:14px;font-weight:600}
+.swatches button{width:28px;height:28px;padding:0;border-radius:6px;background:var(--swatch)}
+.swatches button[aria-pressed=true]{outline:3px solid var(--blue);outline-offset:1px}
+.error{color:var(--red);font-size:14px;margin:0}
+.error:empty{display:none}
+.actions{display:flex;gap:8px;align-items:center}
+.actions .spacer{flex:1}
+.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:650}
+.danger{color:var(--red);border-color:#e2a9a9}
+fieldset{border:0;margin:0;padding:0;display:flex;gap:16px;font-size:15px}
+fieldset legend{font-size:14px;font-weight:600;padding:0;margin-bottom:4px}
+fieldset label{display:flex;flex-direction:row;align-items:center;gap:6px;font-weight:400}
+fieldset input{width:auto}
+#workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#mainPane{min-width:0}
+/* Phones: one view at a time; the bar at the bottom switches between them. */
+@media (max-width:899px){
+  #workspace[data-view=summary] :is(#accountView,#searchView){display:none}
+  #workspace:not([data-view=summary]) #summaryView{display:none}
+}
+#workspace[data-view=search] #accountView{display:none}
+#workspace:not([data-view=search]) #searchView{display:none}
+/* Wide screens (Windows, iPad landscape): Summary stays on the left. */
+@media (min-width:900px){
+  #workspace{grid-template-columns:minmax(300px,370px) minmax(0,1fr);align-items:start}
+  #summaryView{position:sticky;top:62px}
+  nav.views{position:static;border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden;padding:0}
+  nav.views [data-view=summary]{display:none}
+  main{padding-bottom:24px}
+  .fab{bottom:24px;right:max(24px,calc(50vw - 576px))}
+}
+</style>
+<header>
+ <div class="logo" aria-hidden="true">BL</div>
+ <h1>Bank Ledger</h1>
+ <div class="tools">
+  <span id="fileState" class="badge" role="status" hidden></span>
+  <button type="button" id="syncNow" hidden>Sync now</button>
+  <button type="button" id="signIn" hidden>Sign in with Microsoft</button>
+  <button type="button" id="signOut" class="ghost" hidden>Sign out</button>
+ </div>
+</header>
+<p id="status" role="status">Loading…</p>
+<main>
+ <div id="workspace" data-view="summary" hidden>
+  <section id="summaryView" class="panel" aria-label="Summary">
+   <div class="net"><span class="label">Net position (banks minus card dues)</span><strong id="net"></strong></div>
+   <div id="summaryGroups"></div>
+   <button type="button" class="add-account" id="addAccount">+ Add account</button>
+  </section>
+  <div id="mainPane">
+   <nav class="views" id="views" aria-label="Views">
+    <button type="button" data-view="summary">Summary</button>
+    <button type="button" data-view="account">Accounts</button>
+    <button type="button" data-view="search">Search</button>
+   </nav>
+   <section id="accountView" class="panel" aria-label="Account">
+    <div class="chips" id="chips" role="group" aria-label="Accounts"></div>
+    <div class="account-head"><div><h2 id="accountName"></h2><div class="sub" id="accountKind"></div></div><div class="value" id="accountValue"></div></div>
+    <p class="warning" id="accountWarning" hidden></p>
+    <div id="entries"></div>
+    <button type="button" class="more" id="showMore" hidden>Show more</button>
+   </section>
+   <section id="searchView" class="panel" aria-label="Search">
+    <div class="search-bar">
+     <input id="searchText" type="search" placeholder="Amazon, 5000, 12-2026" aria-label="Search all accounts" autocomplete="off">
+     <select id="searchAccount" aria-label="Account to search"><option value="">All accounts</option></select>
+    </div>
+    <p class="count" id="searchCount"></p>
+    <div id="results"></div>
+   </section>
+  </div>
+ </div>
+</main>
+<button type="button" class="fab" id="newEntry" aria-label="New entry" hidden>+</button>
+
+<dialog id="entryDialog" aria-labelledby="entryTitle">
+ <form id="entryForm" novalidate>
+  <h2 id="entryTitle">New entry</h2>
+  <div class="seg" id="entryType" role="group" aria-label="Entry type">
+   <button type="button" data-type="deposit">Deposit</button>
+   <button type="button" data-type="payment">Payment</button>
+   <button type="button" data-type="transfer">Transfer</button>
+  </div>
+  <p class="hint" id="typeHint"></p>
+  <label id="accountField">Account<select id="entryAccount"></select></label>
+  <div class="pair" id="transferFields">
+   <label>From<select id="fromAccount"></select></label>
+   <label>To<select id="toAccount"></select></label>
+  </div>
+  <label id="amountField">Amount (₹)<input id="amount" type="number" min="0" step=".01" inputmode="decimal"></label>
+  <div class="pair" id="editAmounts">
+   <label><span id="depositLabel">Deposit (₹)</span><input id="editDeposit" type="number" min="0" step=".01" inputmode="decimal"></label>
+   <label><span id="paymentLabel">Payment (₹)</span><input id="editPayment" type="number" min="0" step=".01" inputmode="decimal"></label>
+  </div>
+  <label>Date<input id="entryDate" type="date"></label>
+  <label>Description<input id="entryDescription" list="descriptionSuggestions" autocomplete="off" maxlength="240"></label>
+  <datalist id="descriptionSuggestions"></datalist>
+  <label>Notes<input id="entryNotes" maxlength="500" autocomplete="off"></label>
+  <div class="swatches" id="highlightField" role="group" aria-label="Highlight">Highlight</div>
+  <p class="error" id="entryError" role="alert"></p>
+  <div class="actions">
+   <button type="button" class="danger" id="deleteEntry">Delete</button>
+   <span class="spacer"></span>
+   <button type="button" id="cancelEntry">Cancel</button>
+   <button type="submit" class="primary" id="saveEntry">Save</button>
+  </div>
+ </form>
+</dialog>
+
+<dialog id="accountDialog" aria-labelledby="accountTitle">
+ <form id="accountForm" novalidate>
+  <h2 id="accountTitle">Add account</h2>
+  <label>Name<input id="newAccountName" maxlength="31" autocomplete="off" placeholder="HDFC"></label>
+  <fieldset><legend>Type</legend>
+   <label><input type="radio" name="newAccountKind" value="bank" checked> Bank account</label>
+   <label><input type="radio" name="newAccountKind" value="card"> Credit card</label>
+  </fieldset>
+  <div class="pair">
+   <label><span id="openingLabel">Balance now (₹)</span><input id="openingAmount" type="number" step=".01" inputmode="decimal" placeholder="0"></label>
+   <label>As on<input id="openingDate" type="date"></label>
+  </div>
+  <p class="hint">Adds a new tab with this name to the Excel file. To stop showing an account later, hide its tab in Excel.</p>
+  <p class="error" id="accountError" role="alert"></p>
+  <div class="actions"><span class="spacer"></span><button type="button" id="cancelAccount">Cancel</button><button type="submit" class="primary">Add account</button></div>
+ </form>
+</dialog>
+
+<script>
+'use strict';
+// ---------------------------------------------------------------------------
+// Basics
+// ---------------------------------------------------------------------------
+const CONFIG=window.CONFIG||{};
+const utf8=new TextEncoder(), decoder=new TextDecoder();
+const get=id=>document.getElementById(id);
+const mainNS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const relationNS='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const packageRelNS='http://schemas.openxmlformats.org/package/2006/relationships';
+const contentTypesNS='http://schemas.openxmlformats.org/package/2006/content-types';
+const excelType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const money=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'});
+const plain=new Intl.NumberFormat('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const highlightColors={yellow:'#fff3ce',green:'#dcf3da',blue:'#dceeff',pink:'#fbe1ec',purple:'#eee2fa'};
+const highlightFormula=color=>'N("Bank Ledger highlight '+color+'")=0';
+// A hidden Excel name on each tab added by the app records whether it is a bank or a card.
+const KIND_NAME='BankLedger_Kind';
+const crcTable=Array.from({length:256},(_,byte)=>{
+  for (let bit=0;bit<8;bit++) byte=(byte>>>1)^((byte&1)?0xedb88320:0);
+  return byte;
+});
+const status=message=>{get('status').textContent=message;};
+const unsupported=message=>{throw new Error(message);};
+const local=(node,name)=>Array.from(node.children).find(child=>child.localName===name);
+const all=(node,name)=>Array.from(node.getElementsByTagNameNS('*',name));
+const xml=bytes=>{
+  const document=new DOMParser().parseFromString(typeof bytes==='string'?bytes:decoder.decode(bytes),'application/xml');
+  if (document.documentElement.localName==='parsererror' || document.getElementsByTagName('parsererror').length)
+    unsupported('A part of the Excel file could not be read.');
+  return document;
+};
+const asNumber=value=>value===null||value===undefined||value===''?null:(Number.isFinite(Number(value))&&String(value).trim()!==''?Number(value):null);
+const pennies=value=>Math.round(Number(value??0)*100);
+const blank=value=>value===null||value===undefined||(typeof value==='string'&&!value.trim());
+const colIndex=letters=>[...letters].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0);
+const splitRef=ref=>{const m=/^([A-Z]+)(\d+)$/.exec(ref);return m?[m[1],Number(m[2])]:[ref,0];};
+const displayDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value.slice(8,10)+'-'+value.slice(5,7)+'-'+value.slice(0,4):value;
+const today=()=>{const now=new Date();return new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);};
+const cleanText=value=>String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g,'');
+
+// ---------------------------------------------------------------------------
+// Reading and writing the .xlsx package (a ZIP of XML files)
+// ---------------------------------------------------------------------------
+function readZip(buffer) {
+  const bytes=new Uint8Array(buffer);
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const parts=new Map();
+  let end=bytes.length-22;
+  while (end>=Math.max(0,bytes.length-65557) && view.getUint32(end,true)!==0x06054b50) end--;
+  if (end<0 || view.getUint32(end,true)!==0x06054b50) unsupported('The file is not a valid .xlsx workbook.');
+  const count=view.getUint16(end+10,true);
+  let offset=view.getUint32(end+16,true);
+  for (let index=0;index<count;index++) {
+    if (view.getUint32(offset,true)!==0x02014b50) unsupported('The Excel file has an unsupported ZIP format.');
+    if (view.getUint16(offset+8,true)&1) unsupported('This workbook is encrypted.');
+    const method=view.getUint16(offset+10,true);
+    const crc=view.getUint32(offset+16,true);
+    const length=view.getUint32(offset+20,true);
+    const size=view.getUint32(offset+24,true);
+    const nameLength=view.getUint16(offset+28,true);
+    const extra=view.getUint16(offset+30,true);
+    const comment=view.getUint16(offset+32,true);
+    const position=view.getUint32(offset+42,true);
+    const name=decoder.decode(bytes.subarray(offset+46,offset+46+nameLength));
+    if (view.getUint32(position,true)!==0x04034b50) unsupported('The Excel file has a damaged ZIP entry.');
+    const start=position+30+view.getUint16(position+26,true)+view.getUint16(position+28,true);
+    parts.set(name,{method,crc,size,bytes:bytes.subarray(start,start+length)});
+    offset+=46+nameLength+extra+comment;
+  }
+  return parts;
+}
+async function readPart(parts,name) {
+  const part=parts.get(name);
+  if (!part) unsupported('The workbook is missing '+name+'.');
+  if (part.method===0) return part.bytes;
+  if (part.method!==8) unsupported('The workbook uses an unsupported compression format.');
+  if (typeof DecompressionStream==='undefined') unsupported('Open the app in a current version of your browser.');
+  const stream=new Blob([part.bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+function crc32(bytes) {
+  let crc=0xffffffff;
+  for (const byte of bytes) crc=(crc>>>8)^crcTable[(crc^byte)&255];
+  return (crc^0xffffffff)>>>0;
+}
+async function packPart(bytes) {
+  const crc=crc32(bytes);
+  if (typeof CompressionStream!=='undefined') {
+    try {
+      const stream=new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+      const packed=new Uint8Array(await new Response(stream).arrayBuffer());
+      return {method:8,crc,size:bytes.length,bytes:packed};
+    } catch {}
+  }
+  return {method:0,crc,size:bytes.length,bytes};
+}
+function zip(parts) {
+  const chunks=[], directory=[];
+  let position=0, directorySize=0;
+  const header=length=>new DataView(new ArrayBuffer(length));
+  const u16=(view,offset,value)=>view.setUint16(offset,value,true);
+  const u32=(view,offset,value)=>view.setUint32(offset,value,true);
+  for (const [path,part] of parts) {
+    const name=utf8.encode(path);
+    const record=header(30);
+    u32(record,0,0x04034b50);u16(record,4,20);u16(record,6,0x800);u16(record,8,part.method);u16(record,12,33);
+    u32(record,14,part.crc);u32(record,18,part.bytes.length);u32(record,22,part.size);u16(record,26,name.length);
+    chunks.push(record.buffer,name,part.bytes);
+    const central=header(46);
+    u32(central,0,0x02014b50);u16(central,4,20);u16(central,6,20);u16(central,8,0x800);
+    u16(central,10,part.method);u16(central,14,33);u32(central,16,part.crc);u32(central,20,part.bytes.length);
+    u32(central,24,part.size);u16(central,28,name.length);u32(central,42,position);
+    directory.push(central.buffer,name);
+    directorySize+=46+name.length;
+    position+=30+name.length+part.bytes.length;
+  }
+  const end=header(22);
+  u32(end,0,0x06054b50);u16(end,8,parts.size);u16(end,10,parts.size);
+  u32(end,12,directorySize);u32(end,16,position);
+  return new Blob([...chunks,...directory,end.buffer],{type:excelType});
+}
+function readCell(node,strings) {
+  if (!node) return null;
+  const type=node.getAttribute('t');
+  const value=local(node,'v')?.textContent??'';
+  if (type==='s') return strings[Number(value)]??null;
+  if (type==='inlineStr') return all(node,'t').map(text=>text.textContent).join('');
+  if (type==='e') return value?{error:value}:null;
+  if (type==='str'||type==='d') return value||null;
+  if (value==='') return null;
+  return asNumber(value)??value;
+}
+function dateText(value,epoch) {
+  if (typeof value==='number' && value>=1 && value<=2958465)
+    return new Date(epoch+Math.floor(value)*86400000).toISOString().slice(0,10);
+  const text=String(value??'').trim();
+  const dmy=/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(text);
+  if (!dmy) return text;
+  const iso=dmy[3]+'-'+dmy[2].padStart(2,'0')+'-'+dmy[1].padStart(2,'0');
+  const day=new Date(iso+'T00:00:00Z');
+  return Number.isFinite(day.getTime()) && day.toISOString().slice(0,10)===iso?iso:text;
+}
+
+// ---------------------------------------------------------------------------
+// Balance formulas: a small evaluator for the formulas the ledger uses
+// (+ - * /, SUM, ROUND, cell references and ranges). It keeps the Balance
+// values stored in the file correct after the app changes an amount.
+// ---------------------------------------------------------------------------
+class ExcelError extends Error {constructor(code){super(code);this.code=code;}}
+const cellRefPattern=/(?<![A-Z0-9_.!"])(\$?[A-Z]{1,3})(\$?)(\d+)(?![A-Z0-9_.(!])/gi;
+function shiftRows(expression,offset) {
+  return expression.replace(cellRefPattern,(_,column,fixed,line)=>column+fixed+(fixed?line:Number(line)+offset));
+}
+function roundExcel(value,digits) {
+  const factor=10**Math.trunc(digits);
+  const scaled=Number((Math.abs(value)*factor).toPrecision(15));
+  return Math.sign(value)*Math.round(scaled)/factor;
+}
+function evaluate(expression,valueOf) {
+  const tokens=expression.replace(/\$/g,'').toUpperCase()
+    .match(/\d+(?:\.\d+)?(?:E[+-]?\d+)?|[A-Z]{1,3}\d+(?::[A-Z]{1,3}\d+)?|[A-Z_][A-Z0-9_.]*|[-+*/(),]|\S/g)||[];
+  let index=0;
+  const peek=()=>tokens[index], next=()=>tokens[index++];
+  const fail=()=>{throw new Error('Unsupported formula: '+expression);};
+  const isRef=token=>/^[A-Z]{1,3}\d+$/.test(token??'');
+  const ref=token=>{const [column,row]=splitRef(token);return valueOf(column,row);};
+  const num=value=>{
+    if (value&&value.error) throw new ExcelError(value.error);
+    if (value===null||value===undefined) return 0;
+    if (typeof value==='number') return value;
+    const text=String(value).trim();
+    const number=Number(text);
+    if (!text||!Number.isFinite(number)) throw new ExcelError('#VALUE!');
+    return number;
+  };
+  function rangeSum(token) {
+    const [from,to]=token.split(':').map(splitRef);
+    let sum=0;
+    for (let row=Math.min(from[1],to[1]);row<=Math.max(from[1],to[1]);row++) {
+      for (let column=Math.min(colIndex(from[0]),colIndex(to[0]));column<=Math.max(colIndex(from[0]),colIndex(to[0]));column++) {
+        let letters='', n=column;
+        while (n>0) {letters=String.fromCharCode(65+(n-1)%26)+letters;n=Math.floor((n-1)/26);}
+        const value=valueOf(letters,row);
+        if (value&&value.error) throw new ExcelError(value.error);
+        if (typeof value==='number') sum+=value;
+      }
+    }
+    return sum;
+  }
+  function argument() {
+    const token=peek();
+    if (/^[A-Z]{1,3}\d+:[A-Z]{1,3}\d+$/.test(token??'')) {next();return {sum:rangeSum(token),value:null,range:true};}
+    if (isRef(token) && [',',')'].includes(tokens[index+1])) {
+      next();
+      const value=ref(token);
+      if (value&&value.error) throw new ExcelError(value.error);
+      return {sum:typeof value==='number'?value:0,value};
+    }
+    const value=expr();
+    return {sum:num(value),value};
+  }
+  function call(name) {
+    const args=[];
+    if (peek()!==')') {
+      args.push(argument());
+      while (peek()===',') {next();args.push(argument());}
+    }
+    if (next()!==')') fail();
+    if (name==='SUM') return args.reduce((sum,arg)=>sum+arg.sum,0);
+    if (name==='ROUND' && args.length===2 && !args[0].range && !args[1].range) return roundExcel(num(args[0].value),num(args[1].value));
+    fail();
+  }
+  function factor() {
+    const token=next();
+    if (token===undefined) fail();
+    if (token==='-') return -num(factor());
+    if (token==='+') return num(factor());
+    if (token==='(') {const value=expr();if (next()!==')') fail();return value;}
+    if (/^\d/.test(token)) return Number(token);
+    if (isRef(token)) return ref(token);
+    if (/^[A-Z_]/.test(token) && peek()==='(') {next();return call(token);}
+    fail();
+  }
+  function term() {
+    let value=factor();
+    while (peek()==='*'||peek()==='/') {
+      const op=next(), right=num(factor());
+      if (op==='/' && right===0) throw new ExcelError('#DIV/0!');
+      value=op==='*'?num(value)*right:num(value)/right;
+    }
+    return value;
+  }
+  function expr() {
+    let value=term();
+    while (peek()==='+'||peek()==='-') {
+      const op=next(), right=num(term());
+      value=op==='+'?num(value)+right:num(value)-right;
+    }
+    return value;
+  }
+  const result=expr();
+  if (index!==tokens.length) fail();
+  return num(result);
+}
+
+// ---------------------------------------------------------------------------
+// The workbook: one account per tab with a Date … Balance header row
+// ---------------------------------------------------------------------------
+let workbook=null;
+function excelHighlights(sheet) {
+  const rules=[];
+  for (const range of all(sheet,'conditionalFormatting')) {
+    for (const rule of Array.from(range.children)) {
+      const formula=local(rule,'formula')?.textContent;
+      const color=Object.keys(highlightColors).find(name=>highlightFormula(name)===formula);
+      if (color) rules.push({range,rule,color});
+    }
+  }
+  return rules;
+}
+function guessKind(name) {
+  return /credit\s*card|\bcc\b|\bcard\b/i.test(name)?'card':'bank';
+}
+function readAccount(book,doc,path,name,index,storedKind) {
+  const data=all(doc,'sheetData')[0];
+  if (!data) return null;
+  const rows=new Map(), cells=new Map();
+  for (const row of Array.from(data.children)) {
+    const number=Number(row.getAttribute('r'));
+    rows.set(number,row);
+    for (const cell of Array.from(row.children)) cells.set(cell.getAttribute('r'),cell);
+  }
+  const ordered=[...rows.keys()].sort((a,b)=>a-b);
+  const text=(column,row)=>String(readCell(cells.get(column+row),book.strings)??'').trim().toLowerCase();
+  const header=ordered.slice(0,6).find(row=>text('A',row)==='date' && text('E',row)==='balance');
+  if (!header) return null;
+  const account={name,index,path,doc,data,rows,cells,header,exprs:new Map(),records:[],styles:{},
+    lastUsed:header,lastBalanceRow:0,balance:null,dirty:false};
+  const anchors=new Map();
+  for (const row of ordered) {
+    const cell=cells.get('E'+row);
+    const formula=cell&&local(cell,'f');
+    if (!formula || row<=header) continue;
+    let expression=formula.textContent;
+    const type=formula.getAttribute('t');
+    if (type==='shared') {
+      const id=formula.getAttribute('si');
+      if (expression) anchors.set(id,{row,expression});
+      else {
+        const anchor=anchors.get(id);
+        expression=anchor?shiftRows(anchor.expression,row-anchor.row):'';
+      }
+    } else if (type) expression='';
+    account.exprs.set(row,expression);
+  }
+  const colors=new Map();
+  for (const {range,color} of excelHighlights(doc)) {
+    for (const ref of range.getAttribute('sqref').split(/\s+/)) {
+      const match=/^A(\d+):F(\d+)$/.exec(ref);
+      if (match) for (let row=Number(match[1]);row<=Number(match[2]);row++) colors.set(row,color);
+    }
+  }
+  for (const row of ordered) {
+    if (row<=header) continue;
+    const v={};
+    for (const column of 'ABCDEF') v[column]=readCell(cells.get(column+row),book.strings);
+    const hasBalance=account.exprs.has(row) || !blank(v.E);
+    if (hasBalance) account.lastBalanceRow=row;
+    if (hasBalance || ['A','B','C','D','F'].some(column=>!blank(v[column]))) account.lastUsed=row;
+    if (['A','B','C','D','F'].every(column=>blank(v[column]))) continue;
+    account.records.push({account,row,date:dateText(v.A,book.epoch),
+      description:blank(v.B)?'':String(v.B),deposit:asNumber(v.C),payment:asNumber(v.D),
+      balance:typeof v.E==='number'?v.E:null,notes:blank(v.F)?'':String(v.F),highlightColor:colors.get(row)});
+  }
+  if (account.lastBalanceRow) {
+    const value=readCell(cells.get('E'+account.lastBalanceRow),book.strings);
+    account.balance=typeof value==='number'?value:null;
+  }
+  // Styles for new rows: copy them from the latest rows of the tab.
+  for (const column of 'ABCDEF') {
+    for (let index=account.records.length-1;index>=Math.max(0,account.records.length-60);index--) {
+      const cell=cells.get(column+account.records[index].row);
+      if (cell?.getAttribute('s') && (column!=='A' || typeof readCell(cell,book.strings)==='number')) {
+        account.styles[column]=cell.getAttribute('s');break;
+      }
+    }
+  }
+  // Bank tabs use Balance = previous + Deposit − Payment; card tabs usually use
+  // previous − Deposit + Payment (what you owe is positive). Follow the tab's own formulas.
+  let sign=0;
+  for (const row of [...account.exprs.keys()].reverse()) {
+    const expression=account.exprs.get(row).replace(/\$/g,'');
+    if (/-\s*C\d+/i.test(expression)) {sign=-1;break;}
+    if (/\+\s*C\d+/i.test(expression)) {sign=1;break;}
+  }
+  account.kind=storedKind==='card'||storedKind==='bank'?storedKind:guessKind(name);
+  account.sign=sign||(account.kind==='card'?-1:1);
+  return account;
+}
+async function openWorkbook(buffer,name) {
+  if (buffer.byteLength>40*1024*1024) unsupported('The Excel file is larger than 40 MB.');
+  const parts=readZip(buffer);
+  const book=xml(await readPart(parts,'xl/workbook.xml'));
+  const rels=xml(await readPart(parts,'xl/_rels/workbook.xml.rels'));
+  const types=xml(await readPart(parts,'[Content_Types].xml'));
+  const strings=parts.has('xl/sharedStrings.xml')
+    ? all(xml(await readPart(parts,'xl/sharedStrings.xml')),'si').map(item=>all(item,'t').map(text=>text.textContent).join('')) : [];
+  const flag=all(book,'workbookPr')[0]?.getAttribute('date1904');
+  const epoch=flag==='1'||flag==='true'?Date.UTC(1904,0,1):Date.UTC(1899,11,30);
+  const opened={name,parts,book,rels,types,strings,epoch,accounts:[],bookDirty:false,formulasAdded:false,needsFullCalc:false};
+  const kinds=new Map();
+  for (const item of all(book,'definedName')) {
+    if (item.getAttribute('name')===KIND_NAME) kinds.set(Number(item.getAttribute('localSheetId')),item.textContent.replaceAll('"','').trim());
+  }
+  const sheets=all(book,'sheet');
+  for (const [index,sheet] of sheets.entries()) {
+    if ((sheet.getAttribute('state')??'visible')!=='visible') continue;
+    const id=sheet.getAttributeNS(relationNS,'id');
+    const relation=all(rels,'Relationship').find(item=>item.getAttribute('Id')===id);
+    if (!relation?.getAttribute('Type')?.endsWith('/worksheet')) continue;
+    const target=relation.getAttribute('Target');
+    const path=target.startsWith('/')?target.slice(1):'xl/'+target.replace(/^\.\//,'');
+    if (!parts.has(path)) continue;
+    const account=readAccount(opened,xml(await readPart(parts,path)),path,sheet.getAttribute('name'),index,kinds.get(index));
+    if (account) opened.accounts.push(account);
+  }
+  if (!opened.accounts.length) unsupported('No account tabs were found. Each tab needs a header row with Date, Description, Deposit, Payment and Balance.');
+  return opened;
+}
+// What the account adds to your net position, rounded to paise: a bank balance,
+// or minus what you owe on a card.
+const worth=account=>account.balance===null?0:pennies(account.sign>0?account.balance:-account.balance)/100;
+function balanceText(account,value) {
+  if (value===null||value===undefined) return '';
+  const own=pennies(account.sign>0?value:-value)/100;
+  if (account.kind==='bank') return 'bal '+plain.format(own);
+  return own<0?'due '+plain.format(-own):own>0?'credit '+plain.format(own):'nothing due';
+}
+
+// ---------------------------------------------------------------------------
+// Changing cells
+// ---------------------------------------------------------------------------
+function rowNode(account,number) {
+  let row=account.rows.get(number);
+  if (!row) {
+    row=account.doc.createElementNS(mainNS,'row');
+    row.setAttribute('r',number);
+    const after=Array.from(account.data.children).find(node=>Number(node.getAttribute('r'))>number);
+    account.data.insertBefore(row,after??null);
+    account.rows.set(number,row);
+  }
+  row.removeAttribute('spans');
+  return row;
+}
+function setCell(account,number,column,type,value,formula) {
+  const row=rowNode(account,number);
+  const address=column+number;
+  let cell=account.cells.get(address);
+  if (!cell) {
+    cell=account.doc.createElementNS(mainNS,'c');
+    cell.setAttribute('r',address);
+    const following=Array.from(row.children).find(node=>colIndex(splitRef(node.getAttribute('r'))[0])>colIndex(column));
+    row.insertBefore(cell,following??null);
+    account.cells.set(address,cell);
+    const style=account.styles[column]??workbook.accounts.find(other=>other.styles[column])?.styles[column];
+    if (style) cell.setAttribute('s',style);
+  }
+  cell.replaceChildren();
+  cell.removeAttribute('t');
+  account.dirty=true;
+  const append=(parent,name,text)=>{
+    const element=account.doc.createElementNS(mainNS,name);
+    if (text!==undefined) element.textContent=text;
+    parent.append(element);
+    return element;
+  };
+  if (formula) append(cell,'f',formula);
+  if (value===null||value===undefined||value==='') return;
+  if (type==='text') {
+    cell.setAttribute('t','inlineStr');
+    append(append(cell,'is'),'t',cleanText(value)).setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
+  } else append(cell,'v',type==='date'?(Date.parse(value)-workbook.epoch)/86400000:value);
+}
+function recalc(account) {
+  // Work out every Balance formula of the tab again, top to bottom.
+  const computed=new Map();
+  const valueOf=(column,row)=>column==='E'&&computed.has(row)?computed.get(row)
+    : readCell(account.cells.get(column+row),workbook.strings);
+  for (const row of [...account.exprs.keys()].sort((a,b)=>a-b)) {
+    const cell=account.cells.get('E'+row);
+    let value;
+    try {value=evaluate(account.exprs.get(row),valueOf);}
+    catch(error) {
+      if (!(error instanceof ExcelError)) {workbook.needsFullCalc=true;continue;}
+      value={error:error.code};
+    }
+    computed.set(row,value);
+    const before=readCell(cell,workbook.strings);
+    const same=value.error?before?.error===value.error:typeof before==='number'&&before===value;
+    if (same) continue;
+    let v=local(cell,'v');
+    if (!v) {v=account.doc.createElementNS(mainNS,'v');cell.append(v);}
+    if (value.error) cell.setAttribute('t','e'); else cell.removeAttribute('t');
+    v.textContent=value.error??String(value);
+    account.dirty=true;
+  }
+  for (const record of account.records) {
+    if (computed.has(record.row)) {const value=computed.get(record.row);record.balance=typeof value==='number'?value:null;}
+  }
+  const last=account.lastBalanceRow?valueOf('E',account.lastBalanceRow):null;
+  account.balance=typeof last==='number'?last:null;
+}
+const handTypedBalance=(account,record)=>account.cells.has('E'+record.row) && !account.exprs.has(record.row) && record.balance!==null;
+function applyAdd(account,entry) {
+  const row=account.lastUsed+1;
+  setCell(account,row,'A','date',entry.date);
+  setCell(account,row,'B','text',entry.description);
+  setCell(account,row,'C','number',entry.deposit);
+  setCell(account,row,'D','number',entry.payment);
+  const previous=account.lastBalanceRow>account.header?account.lastBalanceRow:0;
+  const formula=previous
+    ? (account.sign>0?'ROUND(E'+previous+'+C'+row+'-D'+row+',2)':'ROUND(E'+previous+'-C'+row+'+D'+row+',2)')
+    : (account.sign>0?'ROUND(C'+row+'-D'+row+',2)':'ROUND(D'+row+'-C'+row+',2)');
+  setCell(account,row,'E','number',null,formula);
+  if (entry.notes) setCell(account,row,'F','text',entry.notes);
+  account.exprs.set(row,formula);
+  account.lastUsed=account.lastBalanceRow=row;
+  workbook.formulasAdded=true;
+  const record={account,row,date:entry.date,description:entry.description,deposit:entry.deposit,
+    payment:entry.payment,balance:null,notes:entry.notes||''};
+  account.records.push(record);
+  recalc(account);
+  return record;
+}
+function applyEdit(account,record,fields) {
+  const amountChanged=['deposit','payment'].some(field=>field in fields && pennies(fields[field])!==pennies(record[field]));
+  if (amountChanged && handTypedBalance(account,record))
+    unsupported('The Balance of this entry was typed in by hand in Excel, so change its amount in Excel.');
+  const columns={date:['A','date'],description:['B','text'],deposit:['C','number'],payment:['D','number'],notes:['F','text']};
+  for (const [field,value] of Object.entries(fields)) {
+    if (!columns[field]) unsupported('Unknown field.');
+    const [column,type]=columns[field];
+    record[field]=value;
+    setCell(account,record.row,column,type,value);
+  }
+  if (amountChanged) recalc(account);
+}
+function applyDelete(account,record) {
+  if (handTypedBalance(account,record))
+    unsupported('The Balance of this entry was typed in by hand in Excel, so delete it in Excel.');
+  // The row stays (hidden) so that later Balance formulas keep pointing at the right rows.
+  for (const column of 'ABCDF') if (account.cells.has(column+record.row)) setCell(account,record.row,column,'text',null);
+  rowNode(account,record.row).setAttribute('hidden','1');
+  account.records=account.records.filter(item=>item!==record);
+  recalc(account);
+}
+function validSheetName(name) {
+  if (!name) return 'Enter a name.';
+  if (name.length>31) return 'Use at most 31 characters.';
+  if (/[:\\/?*[\]]/.test(name)) return 'A name can’t contain : \\ / ? * [ or ].';
+  if (/^'|'$/.test(name)) return 'A name can’t start or end with an apostrophe.';
+  if (name.toLowerCase()==='history') return 'Choose another name.';
+  if (all(workbook.book,'sheet').some(sheet=>sheet.getAttribute('name').toLowerCase()===name.toLowerCase()))
+    return 'There is already a tab named “'+name+'”.';
+  return '';
+}
+function applyAddAccount(change) {
+  const name=change.name.trim();
+  const problem=validSheetName(name);
+  if (problem) {const error=new Error(problem);error.conflict=true;throw error;}
+  let number=1;
+  while (workbook.parts.has('xl/worksheets/sheet'+number+'.xml')) number++;
+  const path='xl/worksheets/sheet'+number+'.xml';
+  const relations=all(workbook.rels,'Relationship');
+  const rid='rId'+(Math.max(0,...relations.map(item=>Number(item.getAttribute('Id').replace(/\D/g,''))||0))+1);
+  const relation=workbook.rels.createElementNS(packageRelNS,'Relationship');
+  relation.setAttribute('Id',rid);
+  relation.setAttribute('Type',relationNS+'/worksheet');
+  relation.setAttribute('Target','worksheets/sheet'+number+'.xml');
+  workbook.rels.documentElement.append(relation);
+  const book=workbook.book, root=book.documentElement;
+  const sheets=all(book,'sheet');
+  const sheet=book.createElementNS(mainNS,'sheet');
+  sheet.setAttribute('name',name);
+  sheet.setAttribute('sheetId',Math.max(0,...sheets.map(item=>Number(item.getAttribute('sheetId'))||0))+1);
+  sheet.setAttributeNS(relationNS,'r:id',rid);
+  all(book,'sheets')[0].append(sheet);
+  const index=sheets.length;
+  let names=all(book,'definedNames')[0];
+  if (!names) {
+    names=book.createElementNS(mainNS,'definedNames');
+    const after=['calcPr','oleSize','customWorkbookViews','pivotCaches','smartTagPr','smartTagTypes','webPublishing',
+      'fileRecoveryPr','webPublishObjects','extLst'];
+    root.insertBefore(names,Array.from(root.children).find(node=>after.includes(node.localName))??null);
+  }
+  const kindName=book.createElementNS(mainNS,'definedName');
+  kindName.setAttribute('name',KIND_NAME);
+  kindName.setAttribute('localSheetId',index);
+  kindName.setAttribute('hidden','1');
+  kindName.textContent='"'+change.kind+'"';
+  names.append(kindName);
+  const override=workbook.types.createElementNS(contentTypesNS,'Override');
+  override.setAttribute('PartName','/'+path);
+  override.setAttribute('ContentType','application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml');
+  workbook.types.documentElement.append(override);
+  workbook.bookDirty=true;
+  // The new tab looks like the others: a title row, then the column headers.
+  const model=workbook.accounts[0];
+  const style=(row,column)=>model?.cells.get(column+row)?.getAttribute('s');
+  const text=(address,value,s)=>'<c r="'+address+'"'+(s?' s="'+s+'"':'')+' t="inlineStr"><is><t>'+
+    cleanText(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</t></is></c>';
+  const titleRow=model&&model.header>1?model.header-1:0;
+  const headers=['Date','Description','Deposit','Payment','Balance','Notes'];
+  const source='<worksheet xmlns="'+mainNS+'" xmlns:r="'+relationNS+'"><dimension ref="A1:F2"/>'+
+    '<sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'+
+    '<sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="12" customWidth="1"/><col min="2" max="2" width="40" customWidth="1"/>'+
+    '<col min="3" max="5" width="14" customWidth="1"/><col min="6" max="6" width="30" customWidth="1"/></cols><sheetData>'+
+    '<row r="1">'+text('A1',name,titleRow?style(titleRow,'A'):null)+'</row>'+
+    '<row r="2">'+headers.map((label,i)=>text('ABCDEF'[i]+'2',label,model?style(model.header,'ABCDEF'[i]):null)).join('')+'</row>'+
+    '</sheetData><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>';
+  const account=readAccount(workbook,xml(source),path,name,index,change.kind);
+  account.dirty=true;
+  workbook.parts.set(path,{method:0,crc:0,size:0,bytes:new Uint8Array()});
+  workbook.accounts.push(account);
+  const opening=Number(change.opening)||0;
+  if (opening) {
+    // The opening balance is an ordinary first entry, so it can be edited later.
+    const owed=change.kind==='card';
+    const toDeposit=owed?opening<0:opening>0;
+    applyAdd(account,{date:change.date,description:'Opening balance',deposit:toDeposit?Math.abs(opening):null,
+      payment:toDeposit?null:Math.abs(opening),notes:''});
+  }
+  return account;
+}
+async function writeExcelHighlights(parts,accounts) {
+  let styles=null, dxfs=null;
+  const element=(document,name,attrs={})=>{
+    const node=document.createElementNS(mainNS,name);
+    for (const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
+    return node;
+  };
+  for (const account of accounts) {
+    const sheet=account.doc;
+    for (const {range,rule} of excelHighlights(sheet)) {
+      rule.remove();
+      if (!range.children.length) range.remove();
+    }
+    const marked=account.records.filter(record=>record.highlightColor);
+    if (!marked.length) continue;
+    if (!styles) {
+      styles=xml(await readPart(parts,'xl/styles.xml'));
+      dxfs=local(styles.documentElement,'dxfs');
+      if (!dxfs) {
+        dxfs=element(styles,'dxfs');
+        styles.documentElement.insertBefore(dxfs,Array.from(styles.documentElement.children)
+          .find(node=>['tableStyles','colors','extLst'].includes(node.localName))??null);
+      }
+    }
+    let priority=all(sheet,'cfRule').reduce((max,node)=>Math.max(max,Number(node.getAttribute('priority'))||0),0);
+    const boundary=Array.from(sheet.documentElement.children).find(node=>
+      ['dataValidations','hyperlinks','printOptions','pageMargins','pageSetup','headerFooter','rowBreaks','colBreaks',
+        'customProperties','cellWatches','ignoredErrors','smartTags','drawing','legacyDrawing','legacyDrawingHF',
+        'picture','oleObjects','controls','webPublishItems','tableParts','extLst'].includes(node.localName));
+    for (const [color,hex] of Object.entries(highlightColors)) {
+      const rows=marked.filter(record=>record.highlightColor===color).map(record=>record.row);
+      if (!rows.length) continue;
+      const rgb='FF'+hex.slice(1).toUpperCase();
+      let styleId=Array.from(dxfs.children).findIndex(node=>{
+        const pattern=local(node,'fill')&&local(local(node,'fill'),'patternFill');
+        return node.children.length===1 && pattern?.getAttribute('patternType')==='solid' &&
+          local(pattern,'fgColor')?.getAttribute('rgb')===rgb && local(pattern,'bgColor')?.getAttribute('rgb')===rgb;
+      });
+      if (styleId<0) {
+        styleId=dxfs.children.length;
+        const dxf=element(styles,'dxf'), fill=element(styles,'fill'), pattern=element(styles,'patternFill',{patternType:'solid'});
+        pattern.append(element(styles,'fgColor',{rgb}),element(styles,'bgColor',{rgb}));
+        fill.append(pattern);dxf.append(fill);dxfs.append(dxf);
+      }
+      for (let start=0;start<rows.length;start+=100) {
+        const range=element(sheet,'conditionalFormatting',{sqref:rows.slice(start,start+100).map(row=>'A'+row+':F'+row).join(' ')});
+        const rule=element(sheet,'cfRule',{type:'expression',dxfId:styleId,priority:++priority});
+        const formula=element(sheet,'formula');
+        formula.textContent=highlightFormula(color);
+        rule.append(formula);range.append(rule);
+        sheet.documentElement.insertBefore(range,boundary??null);
+      }
+    }
+  }
+  if (styles) {
+    dxfs.setAttribute('count',dxfs.children.length);
+    return styles;
+  }
+  return null;
+}
+async function exportWorkbook() {
+  const parts=new Map(workbook.parts);
+  const pack=async document=>packPart(utf8.encode(new XMLSerializer().serializeToString(document)));
+  const dirty=workbook.accounts.filter(account=>account.dirty);
+  if (workbook.formulasAdded && parts.has('xl/calcChain.xml')) {
+    // Excel rebuilds its calculation chain; an outdated one can make it repair the file.
+    for (const node of all(workbook.rels,'Relationship')) if (node.getAttribute('Type')?.endsWith('/calcChain')) node.remove();
+    for (const node of all(workbook.types,'Override')) if (node.getAttribute('PartName')==='/xl/calcChain.xml') node.remove();
+    parts.delete('xl/calcChain.xml');
+    workbook.bookDirty=true;
+  }
+  if (workbook.needsFullCalc) {
+    let calc=all(workbook.book,'calcPr')[0];
+    if (!calc) {
+      calc=workbook.book.createElementNS(mainNS,'calcPr');
+      const root=workbook.book.documentElement;
+      root.insertBefore(calc,Array.from(root.children).find(node=>['oleSize','customWorkbookViews','pivotCaches','smartTagPr',
+        'smartTagTypes','webPublishing','fileRecoveryPr','webPublishObjects','extLst'].includes(node.localName))??null);
+    }
+    calc.setAttribute('fullCalcOnLoad','1');
+    workbook.bookDirty=true;
+  }
+  const styles=await writeExcelHighlights(parts,dirty);
+  if (styles) parts.set('xl/styles.xml',await pack(styles));
+  for (const account of dirty) {
+    const dimension=all(account.doc,'dimension')[0];
+    if (dimension) {
+      const [first,last]=(dimension.getAttribute('ref')||'A1').split(':');
+      const lastRow=Math.max(account.lastUsed,...account.rows.keys());
+      const lastColumn=last?splitRef(last)[0]:'F';
+      dimension.setAttribute('ref',(first||'A1').replace(/\d+$/,'')+'1:'+(colIndex(lastColumn)>=6?lastColumn:'F')+lastRow);
+    }
+    parts.set(account.path,await pack(account.doc));
+  }
+  if (workbook.bookDirty) {
+    parts.set('xl/workbook.xml',await pack(workbook.book));
+    parts.set('xl/_rels/workbook.xml.rels',await pack(workbook.rels));
+    parts.set('[Content_Types].xml',await pack(workbook.types));
+  }
+  return zip(parts);
+}
+
+// ---------------------------------------------------------------------------
+// Screens
+// ---------------------------------------------------------------------------
+const VIEW_KEY='bank-ledger-view';
+let view='summary', currentName=localStorage.getItem(VIEW_KEY)||'', shown=150;
+const accountNamed=name=>workbook?.accounts.find(account=>account.name===name);
+const currentAccount=()=>accountNamed(currentName)||workbook?.accounts[0];
+const wide=matchMedia('(min-width:900px)');
+// On wide screens the Summary is always shown, next to the open account.
+const showing=()=>view==='summary'&&wide.matches?'account':view;
+wide.addEventListener('change',()=>{if (workbook) {setView(view);renderSummary();}});
+function setView(next) {
+  view=next;
+  get('workspace').dataset.view=next;
+  for (const button of get('views').children) button.setAttribute('aria-pressed',String(button.dataset.view===showing()));
+  if (next==='search') setTimeout(()=>get('searchText').focus(),0);
+}
+function openAccount(name) {
+  currentName=name;
+  localStorage.setItem(VIEW_KEY,name);
+  shown=150;
+  renderAccount();
+  renderSummary();
+  setView('account');
+  scrollTo({top:0});
+}
+function element(tag,className,text) {
+  const node=document.createElement(tag);
+  if (className) node.className=className;
+  if (text!==undefined) node.textContent=text;
+  return node;
+}
+function accountValue(account) {
+  const own=worth(account);
+  if (account.kind==='bank') return {text:money.format(own),className:own<0?'out':''};
+  if (own<0) return {text:money.format(-own)+' due',className:'due'};
+  if (own>0) return {text:money.format(own)+' credit',className:'in'};
+  return {text:money.format(0),className:''};
+}
+function renderSummary() {
+  const groups=get('summaryGroups');
+  groups.replaceChildren();
+  let net=0;
+  for (const [kind,label] of [['bank','Bank accounts'],['card','Credit cards']]) {
+    const accounts=workbook.accounts.filter(account=>account.kind===kind);
+    if (!accounts.length) continue;
+    const total=accounts.reduce((sum,account)=>sum+pennies(worth(account)),0)/100;
+    net+=total;
+    const head=element('div','group-head');
+    head.append(element('span','',label),
+      element('span','',kind==='bank'?money.format(total):total<=0?money.format(-total)+' due':money.format(total)+' credit'));
+    groups.append(head);
+    for (const account of accounts) {
+      const row=element('button','acct');
+      row.type='button';
+      row.setAttribute('aria-current',String(showing()==='account'&&account===currentAccount()));
+      const value=accountValue(account);
+      row.append(element('span','',account.name),element('span','value '+value.className,value.text));
+      row.onclick=()=>openAccount(account.name);
+      groups.append(row);
+    }
+  }
+  get('net').textContent=money.format(net);
+  get('net').className=net<0?'out':'';
+}
+function entryRow(record,withAccount) {
+  const account=record.account;
+  const row=element('button','entry');
+  row.type='button';
+  if (record.highlightColor) row.style.background=highlightColors[record.highlightColor];
+  const main=element('div','main');
+  const description=element('div','desc');
+  if (withAccount) description.append(element('span','tag',account.name));
+  description.append(document.createTextNode(record.description.trim()||'(no description)'));
+  const details=[/^\d{4}-\d{2}-\d{2}$/.test(record.date)?displayDate(record.date):record.date||'No date'];
+  if (!withAccount && record.balance!==null) details.push(balanceText(account,record.balance));
+  if (record.notes.trim()) details.push(record.notes.trim());
+  main.append(description,element('div','sub',details.join(' · ')));
+  const amount=element('div','amt');
+  if (record.deposit) amount.append(element('div','in','+'+plain.format(record.deposit)));
+  if (record.payment) amount.append(element('div','out','−'+plain.format(record.payment)));
+  row.append(main,amount);
+  row.onclick=()=>openEntryDialog(record);
+  return row;
+}
+const monthOf=record=>/^\d{4}-\d{2}-\d{2}$/.test(record.date)
+  ? monthNames[Number(record.date.slice(5,7))-1]+' '+record.date.slice(0,4) : 'No date';
+function renderAccount() {
+  const account=currentAccount();
+  const chips=get('chips');
+  chips.replaceChildren();
+  for (const item of workbook.accounts) {
+    const chip=element('button','chip',item.name);
+    chip.type='button';
+    chip.setAttribute('aria-pressed',String(item===account));
+    chip.onclick=()=>openAccount(item.name);
+    chips.append(chip);
+  }
+  const add=element('button','chip','+ Add account');
+  add.type='button';
+  add.onclick=openAccountDialog;
+  chips.append(add);
+  chips.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  get('accountName').textContent=account.name;
+  get('accountKind').textContent=(account.kind==='bank'?'Bank account':'Credit card')+' · '+account.records.length+' entries';
+  const value=accountValue(account);
+  get('accountValue').textContent=value.text;
+  get('accountValue').className='value '+value.className;
+  // Entries after the first balance whose Balance cell is empty are left out of the running balance.
+  const firstBalance=Math.min(...[...account.exprs.keys()],account.lastBalanceRow||Infinity);
+  const missing=account.records.filter(record=>record.row>firstBalance && (record.deposit||record.payment) &&
+    !account.exprs.has(record.row) && blank(readCell(account.cells.get('E'+record.row),workbook.strings)));
+  const rows=missing.map(record=>record.row);
+  get('accountWarning').hidden=!missing.length;
+  get('accountWarning').textContent=missing.length
+    ? missing.length+' entr'+(missing.length===1?'y has':'ies have')+' no Balance formula (Excel row'+(rows.length===1?' ':'s ')+
+      (rows.length>6?rows.slice(0,3).join(', ')+' … '+rows.at(-1):rows.join(', '))+
+      '), so the balance above leaves '+(missing.length===1?'it':'them')+' out. Add the formula in Excel.' : '';
+  const list=get('entries');
+  list.replaceChildren();
+  const records=account.records.slice().reverse();
+  let month='';
+  for (const record of records.slice(0,shown)) {
+    const label=monthOf(record);
+    if (label!==month) {list.append(element('div','month',label));month=label;}
+    list.append(entryRow(record,false));
+  }
+  if (!records.length) list.append(element('p','empty','No entries yet. Tap + to add one.'));
+  get('showMore').hidden=records.length<=shown;
+  get('showMore').textContent='Show more ('+(records.length-shown)+' older)';
+}
+get('showMore').onclick=()=>{shown+=300;renderAccount();};
+function renderSearch() {
+  const picker=get('searchAccount');
+  const selected=picker.value;
+  picker.replaceChildren(new Option('All accounts',''),...workbook.accounts.map(account=>new Option(account.name,account.name)));
+  picker.value=accountNamed(selected)?selected:'';
+  const query=get('searchText').value.trim().toLowerCase();
+  const results=get('results');
+  results.replaceChildren();
+  if (!query) {get('searchCount').textContent='Search descriptions, notes, amounts and dates in every account.';return;}
+  const matches=[];
+  for (const account of workbook.accounts) {
+    if (picker.value && account.name!==picker.value) continue;
+    for (const record of account.records) {
+      const haystack=[record.description,record.notes,displayDate(record.date),record.date,
+        record.deposit??'',record.payment??'',record.deposit?plain.format(record.deposit):'',
+        record.payment?plain.format(record.payment):''].join(' ').toLowerCase();
+      if (haystack.includes(query)) matches.push(record);
+    }
+  }
+  const dated=record=>/^\d{4}-\d{2}-\d{2}$/.test(record.date);
+  matches.sort((a,b)=>Number(dated(b))-Number(dated(a)) || (dated(a)&&dated(b)?b.date.localeCompare(a.date):0) || b.row-a.row);
+  const limit=300;
+  get('searchCount').textContent=matches.length+' result'+(matches.length===1?'':'s')+(matches.length>limit?', showing the newest '+limit:'');
+  for (const record of matches.slice(0,limit)) results.append(entryRow(record,true));
+}
+get('searchText').oninput=renderSearch;
+get('searchAccount').onchange=renderSearch;
+for (const button of get('views').children) button.onclick=()=>{
+  setView(button.dataset.view);
+  renderSummary();
+};
+function renderAll() {
+  if (!workbook) return;
+  if (currentName && !accountNamed(currentName)) currentName='';
+  renderSummary();
+  renderAccount();
+  renderSearch();
+}
+function showWorkspace(visible) {
+  get('workspace').hidden=!visible;
+  get('newEntry').hidden=!visible;
+}
+
+// ---------------------------------------------------------------------------
+// New entry / edit entry
+// ---------------------------------------------------------------------------
+let editing=null, entryType='payment', chosenColor=null;
+function fillAccountPicker(select,value) {
+  select.replaceChildren(...workbook.accounts.map(account=>new Option(account.name+(account.kind==='card'?' (card)':''),account.name)));
+  if (value && accountNamed(value)) select.value=value;
+}
+function typeHint() {
+  if (entryType==='transfer') return 'Writes two entries: a Payment in “From” and a Deposit in “To”. To pay a card bill, choose the bank as From and the card as To.';
+  const account=accountNamed(get('entryAccount').value);
+  if (account?.kind==='card') return entryType==='deposit'
+    ? 'Money paid to the card. It lowers what you owe.' : 'Spent with the card. It adds to what you owe.';
+  return entryType==='deposit'?'Money coming into the account.':'Money going out of the account.';
+}
+function setEntryType(type) {
+  entryType=type;
+  for (const button of get('entryType').children) button.setAttribute('aria-pressed',String(button.dataset.type===type));
+  get('transferFields').hidden=type!=='transfer';
+  get('accountField').hidden=type==='transfer';
+  get('typeHint').textContent=typeHint();
+  get('entryDescription').placeholder=type==='transfer'?'Transfer (optional)':'';
+}
+for (const button of get('entryType').children) button.onclick=()=>setEntryType(button.dataset.type);
+get('entryAccount').onchange=()=>{get('typeHint').textContent=typeHint();};
+function paintSwatches() {
+  const field=get('highlightField');
+  field.replaceChildren(document.createTextNode('Highlight'));
+  for (const [color,hex] of [['none','#ffffff'],...Object.entries(highlightColors)]) {
+    const button=element('button');
+    button.type='button';
+    button.style.setProperty('--swatch',hex);
+    button.title=color==='none'?'No highlight':color[0].toUpperCase()+color.slice(1);
+    button.setAttribute('aria-label',button.title);
+    button.setAttribute('aria-pressed',String((chosenColor??'none')===color));
+    button.onclick=()=>{chosenColor=color==='none'?null:color;paintSwatches();};
+    field.append(button);
+  }
+}
+function openEntryDialog(record) {
+  if (!workbook) return;
+  editing=record||null;
+  get('entryForm').reset();
+  get('entryError').textContent='';
+  const account=record?record.account:currentAccount();
+  fillAccountPicker(get('entryAccount'),account.name);
+  const firstOther=kind=>workbook.accounts.find(item=>item.kind===kind && item!==account)?.name;
+  fillAccountPicker(get('fromAccount'),account.kind==='bank'?account.name:firstOther('bank'));
+  fillAccountPicker(get('toAccount'),account.kind==='card'?account.name:firstOther('card')??firstOther('bank'));
+  get('entryType').hidden=Boolean(record);
+  get('amountField').hidden=Boolean(record);
+  get('editAmounts').hidden=!record;
+  get('deleteEntry').hidden=!record;
+  get('highlightField').hidden=!record;
+  get('entryAccount').disabled=Boolean(record);
+  get('entryTitle').textContent=record?'Edit entry':'New entry';
+  if (record) {
+    setEntryType('deposit');
+    get('typeHint').textContent=record.account.kind==='card'
+      ? 'Deposit = paid to the card. Payment = spent with the card.' : 'Deposit = money in. Payment = money out.';
+    get('editDeposit').value=record.deposit??'';
+    get('editPayment').value=record.payment??'';
+    get('entryDate').value=/^\d{4}-\d{2}-\d{2}$/.test(record.date)?record.date:'';
+    get('entryDescription').value=record.description;
+    get('entryNotes').value=record.notes;
+    chosenColor=record.highlightColor??null;
+    paintSwatches();
+  } else {
+    setEntryType('payment');
+    get('entryDate').value=today();
+  }
+  get('entryDialog').showModal();
+  if (!record) get('amount').focus();
+}
+get('newEntry').onclick=()=>openEntryDialog(null);
+get('cancelEntry').onclick=()=>get('entryDialog').close();
+get('entryDescription').oninput=()=>{
+  const query=get('entryDescription').value.trim().toLowerCase();
+  const list=get('descriptionSuggestions');
+  list.replaceChildren();
+  if (!query || !workbook) return;
+  const account=editing?.account??accountNamed(entryType==='transfer'?get('fromAccount').value:get('entryAccount').value);
+  const seen=new Map();
+  for (const record of account?.records??[]) {
+    const text=record.description.trim();
+    if (text.toLowerCase().includes(query) && !seen.has(text.toLowerCase())) seen.set(text.toLowerCase(),text);
+  }
+  list.replaceChildren(...[...seen.values()].sort((a,b)=>Number(b.toLowerCase().startsWith(query))-Number(a.toLowerCase().startsWith(query))||a.length-b.length)
+    .slice(0,12).map(text=>new Option(text,text)));
+};
+const recordKey=record=>JSON.stringify([record.date,record.description,record.deposit,record.payment,record.notes]);
+const targetOf=record=>({row:record.row,key:recordKey(record)});
+get('entryForm').onsubmit=event=>{
+  event.preventDefault();
+  const fail=message=>{get('entryError').textContent=message;};
+  const date=get('entryDate').value;
+  const description=get('entryDescription').value.trim();
+  const notes=get('entryNotes').value.trim();
+  if (editing) {
+    const deposit=asNumber(get('editDeposit').value), payment=asNumber(get('editPayment').value);
+    if ((deposit??0)<0 || (payment??0)<0) return fail('Amounts can’t be negative.');
+    if (!(deposit>0 || payment>0) && (editing.deposit || editing.payment)) return fail('Enter a Deposit or a Payment.');
+    if (!date && /^\d{4}-\d{2}-\d{2}$/.test(editing.date)) return fail('Enter a date.');
+    if (!description && editing.description.trim()) return fail('Enter a description.');
+    // Leave text alone when only spaces around it differ from what Excel has.
+    const keep=(input,original)=>input===original.trim()?original:input;
+    const next={date:date||editing.date,description:keep(description,editing.description),
+      deposit,payment,notes:keep(notes,editing.notes)};
+    const fields={};
+    for (const field of ['date','description','notes']) if (next[field]!==editing[field]) fields[field]=next[field];
+    for (const field of ['deposit','payment']) if (pennies(next[field])!==pennies(editing[field]) || (next[field]===null)!==(editing[field]===null)) fields[field]=next[field];
+    const account=editing.account, target=targetOf(editing);
+    const color=chosenColor??null;
+    if (Object.keys(fields).length && !userChange({type:'edit',account:account.name,target,fields})) return;
+    if (color!==(editing.highlightColor??null)) {
+      const moved=Object.keys(fields).length?{row:editing.row,key:recordKey(editing)}:target;
+      if (!userChange({type:'highlight',account:account.name,target:moved,color})) return;
+    }
+    get('entryDialog').close();
+    return;
+  }
+  const amount=asNumber(get('amount').value);
+  if (!(amount>0)) return fail('Enter an amount above zero.');
+  if (!date) return fail('Enter a date.');
+  let change;
+  if (entryType==='transfer') {
+    const from=get('fromAccount').value, to=get('toAccount').value;
+    if (from===to) return fail('Choose two different accounts.');
+    change={type:'transfer',from,to,amount,date,notes,
+      fromDescription:description||'Transfer to '+to,toDescription:description||'Transfer from '+from};
+  } else {
+    if (!description) return fail('Enter a description.');
+    change={type:'add',account:get('entryAccount').value,entry:{date,description,notes,
+      deposit:entryType==='deposit'?amount:null,payment:entryType==='payment'?amount:null}};
+  }
+  if (!userChange(change)) return;
+  get('entryDialog').close();
+  const shownAccount=change.type==='transfer'?change.from:change.account;
+  if (shownAccount!==currentAccount().name) openAccount(shownAccount);
+};
+get('deleteEntry').onclick=()=>{
+  if (!editing) return;
+  if (!confirm('Delete “'+(editing.description.trim()||'this entry')+'” from '+editing.account.name+'?')) return;
+  if (userChange({type:'delete',account:editing.account.name,target:targetOf(editing)})) get('entryDialog').close();
+};
+
+// ---------------------------------------------------------------------------
+// Add account
+// ---------------------------------------------------------------------------
+function openAccountDialog() {
+  if (!workbook) return;
+  get('accountForm').reset();
+  get('accountError').textContent='';
+  get('openingDate').value=today();
+  updateOpeningLabel();
+  get('accountDialog').showModal();
+  get('newAccountName').focus();
+}
+function updateOpeningLabel() {
+  const card=get('accountForm').elements.newAccountKind.value==='card';
+  get('openingLabel').textContent=card?'Amount owed now (₹)':'Balance now (₹)';
+}
+for (const input of get('accountForm').elements.newAccountKind) input.onchange=updateOpeningLabel;
+get('addAccount').onclick=openAccountDialog;
+get('cancelAccount').onclick=()=>get('accountDialog').close();
+get('accountForm').onsubmit=event=>{
+  event.preventDefault();
+  const name=get('newAccountName').value.trim().replace(/\s+/g,' ');
+  const problem=validSheetName(name);
+  if (problem) {get('accountError').textContent=problem;return;}
+  const opening=asNumber(get('openingAmount').value)??0;
+  const date=get('openingDate').value||today();
+  const kind=get('accountForm').elements.newAccountKind.value;
+  if (!userChange({type:'addAccount',name,kind,opening,date})) return;
+  get('accountDialog').close();
+  openAccount(name);
+};
+
+// ---------------------------------------------------------------------------
+// Changes made on this device
+// Every change is kept on this device until OneDrive accepts the saved file,
+// so nothing is lost offline, and it can be applied again on top of a newer
+// copy that another device saved in the meantime.
+// ---------------------------------------------------------------------------
+let base=null;            // the workbook as last synced: {itemId,name,eTag,cTag,bytes,backupDay}
+let pending=[];           // changes not yet saved to OneDrive
+let busyRebuilding=false;
+function conflict(message) {const error=new Error(message);error.conflict=true;return error;}
+function findTarget(account,target) {
+  const matches=account.records.filter(record=>recordKey(record)===target.key);
+  if (!matches.length) throw conflict('The entry was changed or removed on another device.');
+  return matches.reduce((best,record)=>Math.abs(record.row-target.row)<Math.abs(best.row-target.row)?record:best);
+}
+function changeAccount(name) {
+  const account=accountNamed(name);
+  if (!account) throw conflict('The account “'+name+'” is no longer in the Excel file.');
+  return account;
+}
+function applyChange(change) {
+  if (change.type==='addAccount') return applyAddAccount(change);
+  if (change.type==='transfer') {
+    const from=changeAccount(change.from), to=changeAccount(change.to);
+    if (from===to) unsupported('Choose two different accounts.');
+    applyAdd(from,{date:change.date,description:change.fromDescription,deposit:null,payment:change.amount,notes:change.notes});
+    applyAdd(to,{date:change.date,description:change.toDescription,deposit:change.amount,payment:null,notes:change.notes});
+    return;
+  }
+  const account=changeAccount(change.account);
+  if (change.type==='add') return applyAdd(account,change.entry);
+  const record=findTarget(account,change.target);
+  if (change.type==='edit') return applyEdit(account,record,change.fields);
+  if (change.type==='delete') return applyDelete(account,record);
+  if (change.type==='highlight') {record.highlightColor=change.color??undefined;account.dirty=true;return;}
+  unsupported('Unknown change.');
+}
+function describeChange(change) {
+  if (change.type==='addAccount') return 'New account “'+change.name+'”';
+  if (change.type==='transfer') return 'Transfer of '+money.format(change.amount)+' from '+change.from+' to '+change.to;
+  if (change.type==='add') return 'New entry “'+change.entry.description+'” in '+change.account;
+  const description=JSON.parse(change.target.key)[1]||'an entry';
+  return ({edit:'Edit of',delete:'Deleting',highlight:'Highlight on'}[change.type]??'Change to')+' “'+description+'” in '+change.account;
+}
+function userChange(change) {
+  if (busyRebuilding) {alert('Syncing with OneDrive. Try again in a moment.');return false;}
+  try {applyChange(change);}
+  catch(error) {
+    // A failed change may have touched the workbook; rebuild it from the saved copy.
+    alert(error.message);
+    if (base) withRebuildLock(()=>rebuild(base.bytes,pending)).catch(()=>{});
+    return false;
+  }
+  pending.push(change);
+  savePending();
+  showSyncState();
+  scheduleSync(1500);
+  renderAll();
+  return true;
+}
+function store(mode,key,value) {
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open('bank-ledger-onedrive',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('state');
+    request.onerror=()=>reject(request.error);
+    request.onblocked=()=>reject(new Error('Storage on this device is busy.'));
+    request.onsuccess=()=>{
+      const database=request.result;
+      try {
+        const transaction=database.transaction('state',mode);
+        const objects=transaction.objectStore('state');
+        const result=mode==='readonly'?objects.get(key):value===undefined?objects.delete(key):objects.put(value,key);
+        transaction.oncomplete=()=>{database.close();resolve(result.result);};
+        transaction.onabort=()=>{database.close();reject(transaction.error);};
+      } catch(error) {database.close();reject(error);}
+    };
+  });
+}
+function savePending() {
+  return store('readwrite','pending',pending).catch(()=>{
+    status('Could not keep your changes on this device. Keep the app open until they reach OneDrive.');
+  });
+}
+async function rebuild(bytes,changes) {
+  const opened=await openWorkbook(bytes,base.name);
+  const first=!workbook;
+  workbook=opened;
+  const kept=[], skipped=[];
+  for (const change of changes) {
+    try {applyChange(change);kept.push(change);}
+    catch(error) {
+      // Start again from the file so a half-applied change leaves nothing behind.
+      skipped.push(describeChange(change)+(error.conflict?'':' ('+error.message.replace(/\.$/,'')+')'));
+      workbook=await openWorkbook(bytes,base.name);
+      for (const earlier of kept) applyChange(earlier);
+    }
+  }
+  showWorkspace(true);
+  if (first) setView(view);
+  renderAll();
+  return {kept,skipped};
+}
+async function withRebuildLock(task) {
+  busyRebuilding=true;
+  try {return await task();} finally {busyRebuilding=false;}
+}
+
+// ---------------------------------------------------------------------------
+// Microsoft sign-in (authorization code flow with PKCE; no passwords or
+// secrets are kept in this app). Keys differ from the Hormony House Ledger's,
+// so the two apps keep separate sign-ins on the same github.io address.
+// ---------------------------------------------------------------------------
+const AUTH_KEY='bank-ledger-auth', PKCE_KEY='bank-ledger-pkce';
+const ACCOUNT_KEY='bank-ledger-account', SILENT_KEY='bank-ledger-silent-renewal';
+const SCOPES='Files.ReadWrite offline_access';
+const SIGN_IN_LIFETIME=23*3600000;
+class SignInNeeded extends Error {}
+class Offline extends Error {}
+const redirectUri=()=>location.origin+location.pathname.replace(/index\.html$/,'');
+const base64url=buffer=>btoa(String.fromCharCode(...new Uint8Array(buffer)))
+  .replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+const randomText=length=>base64url(crypto.getRandomValues(new Uint8Array(length)));
+async function net(url,options) {
+  try {return await fetch(url,options);}
+  catch {throw new Offline('No connection to OneDrive.');}
+}
+async function signIn(prompt) {
+  const verifier=randomText(48), state=randomText(16);
+  localStorage.setItem(PKCE_KEY,JSON.stringify({verifier,state,silent:prompt==='none'}));
+  const challenge=base64url(await crypto.subtle.digest('SHA-256',utf8.encode(verifier)));
+  const query=new URLSearchParams({client_id:CONFIG.CLIENT_ID,response_type:'code',redirect_uri:redirectUri(),
+    response_mode:'query',scope:SCOPES,state,code_challenge:challenge,code_challenge_method:'S256'});
+  if (prompt) query.set('prompt',prompt);
+  location.assign(CONFIG.AUTHORITY+'/authorize?'+query);
+}
+// Microsoft limits sign-ins for web apps to 24 hours. When the app opens after
+// that, it renews the sign-in without asking if the browser is still signed in
+// to Microsoft (prompt=none); otherwise it shows the Sign in button.
+async function renewSignInSilently() {
+  if (!localStorage.getItem(ACCOUNT_KEY) || !navigator.onLine) return false;
+  const tokens=JSON.parse(localStorage.getItem(AUTH_KEY)||'null');
+  if (tokens && Date.now()-(tokens.signedInAt??0)<SIGN_IN_LIFETIME) return false;
+  if (Date.now()-Number(localStorage.getItem(SILENT_KEY)||0)<10*60000) return false;
+  try {
+    await fetch(CONFIG.AUTHORITY+'/authorize',{mode:'no-cors',cache:'no-store',signal:AbortSignal.timeout(5000)});
+  } catch {return false;}
+  localStorage.setItem(SILENT_KEY,String(Date.now()));
+  await signIn('none');
+  return true;
+}
+async function finishSignIn() {
+  const query=new URLSearchParams(location.search);
+  if (!query.has('code') && !query.has('error')) return;
+  history.replaceState(null,'',redirectUri());
+  const saved=JSON.parse(localStorage.getItem(PKCE_KEY)||'null');
+  localStorage.removeItem(PKCE_KEY);
+  if (query.has('error') && saved?.silent) throw new Error('Sign in again to sync with OneDrive. Your changes are kept on this device.');
+  if (query.has('error')) throw new Error('Sign-in was not completed. '+(query.get('error_description')||query.get('error')));
+  if (!saved || saved.state!==query.get('state')) throw new Error('Sign-in could not be verified. Please sign in again.');
+  await tokenRequest({grant_type:'authorization_code',code:query.get('code'),redirect_uri:redirectUri(),code_verifier:saved.verifier});
+}
+async function tokenRequest(fields) {
+  const response=await net(CONFIG.AUTHORITY+'/token',{method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body:new URLSearchParams({client_id:CONFIG.CLIENT_ID,scope:SCOPES,...fields})});
+  const data=await response.json().catch(()=>({}));
+  if (!response.ok) {
+    const error=new Error(data.error_description||'Microsoft sign-in failed.');
+    error.code=data.error;
+    throw error;
+  }
+  const previous=JSON.parse(localStorage.getItem(AUTH_KEY)||'null');
+  const tokens={access:data.access_token,expires:Date.now()+(Number(data.expires_in)-120)*1000,
+    refresh:data.refresh_token??fields.refresh_token,
+    signedInAt:fields.grant_type==='authorization_code'?Date.now():previous?.signedInAt??0};
+  localStorage.setItem(AUTH_KEY,JSON.stringify(tokens));
+  localStorage.setItem(ACCOUNT_KEY,'1');
+  return tokens;
+}
+async function accessToken() {
+  const tokens=JSON.parse(localStorage.getItem(AUTH_KEY)||'null');
+  if (!tokens) throw new SignInNeeded('Sign in to sync with OneDrive.');
+  if (tokens.access && tokens.expires>Date.now()) return tokens.access;
+  if (!tokens.refresh) throw new SignInNeeded('Sign in again to sync with OneDrive.');
+  try {
+    return (await tokenRequest({grant_type:'refresh_token',refresh_token:tokens.refresh})).access;
+  } catch(error) {
+    if (error instanceof Offline) throw error;
+    localStorage.removeItem(AUTH_KEY);
+    throw new SignInNeeded('Your Microsoft sign-in has expired. Sign in again to sync.');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// OneDrive (Microsoft Graph)
+// ---------------------------------------------------------------------------
+async function graph(path,options={},retry=true) {
+  const token=await accessToken();
+  const response=await net(CONFIG.GRAPH+path,{...options,headers:{...options.headers,Authorization:'Bearer '+token}});
+  if (response.status===401 && retry) {
+    const tokens=JSON.parse(localStorage.getItem(AUTH_KEY)||'null');
+    if (tokens) localStorage.setItem(AUTH_KEY,JSON.stringify({...tokens,access:null}));
+    return graph(path,options,false);
+  }
+  return response;
+}
+async function graphError(response) {
+  const data=await response.json().catch(()=>({}));
+  const error=new Error(data.error?.message||'OneDrive answered with error '+response.status+'.');
+  error.status=response.status;
+  return error;
+}
+const filePath=()=>String(CONFIG.FILE_PATH||'').split('/').filter(Boolean).map(encodeURIComponent).join('/');
+async function remoteItem() {
+  if (base?.itemId) {
+    const response=await graph('/me/drive/items/'+encodeURIComponent(base.itemId));
+    if (response.ok) return response.json();
+    if (response.status!==404) throw await graphError(response);
+  }
+  const response=await graph('/me/drive/root:/'+filePath());
+  if (response.status===404) unsupported('Could not find “'+CONFIG.FILE_PATH+'” in your OneDrive. Check FILE_PATH in config.js.');
+  if (!response.ok) throw await graphError(response);
+  return response.json();
+}
+async function downloadItem(item) {
+  const url=item['@microsoft.graph.downloadUrl'];
+  const response=url?await net(url):await graph('/me/drive/items/'+encodeURIComponent(item.id)+'/content');
+  if (!response.ok) throw await graphError(response);
+  return response.arrayBuffer();
+}
+let backupWarning='';
+async function dailyBackup(item) {
+  // Before the first save of each day, keep a copy of the file as it was.
+  const day=today();
+  const folder=item.parentReference?.id;
+  if (base.backupDay===day || !folder || !CONFIG.BACKUP_FOLDER) return;
+  try {
+    const created=await graph('/me/drive/items/'+encodeURIComponent(folder)+'/children',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name:CONFIG.BACKUP_FOLDER,folder:{},'@microsoft.graph.conflictBehavior':'fail'})});
+    if (!created.ok && created.status!==409) throw await graphError(created);
+    const name=base.name.replace(/\.xlsx$/i,'')+' - Backup '+day+'.xlsx';
+    const saved=await graph('/me/drive/items/'+encodeURIComponent(folder)+':/'+encodeURIComponent(CONFIG.BACKUP_FOLDER)+'/'+
+      encodeURIComponent(name)+':/content?@microsoft.graph.conflictBehavior=fail',
+      {method:'PUT',headers:{'Content-Type':excelType},body:base.bytes});
+    if (!saved.ok && saved.status!==409) throw await graphError(saved);
+    base.backupDay=day;
+    backupWarning='';
+  } catch(error) {
+    if (error instanceof Offline || error instanceof SignInNeeded) throw error;
+    backupWarning=' Today’s backup copy could not be made: '+error.message;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Sync: get the latest copy, apply this device's changes, save with a check
+// that nobody else saved in between (If-Match), and repeat if they did.
+// ---------------------------------------------------------------------------
+let syncing=false, syncAgain=false, syncTimer=0, lastSync=0;
+let needsSignIn=true, offline=false, syncProblem='';
+function scheduleSync(delay=0) {
+  clearTimeout(syncTimer);
+  syncTimer=setTimeout(sync,delay);
+}
+async function sync() {
+  if (!CONFIG.CLIENT_ID || needsSignIn) {showSyncState();return;}
+  if (syncing) {syncAgain=true;return;}
+  syncing=true;syncAgain=false;
+  showSyncState();
+  const skipped=[];
+  let saved=false, refreshed=false, opened=false;
+  try {
+    for (let attempt=0;;attempt++) {
+      const item=await remoteItem();
+      offline=false;
+      if (!base || item.id!==base.itemId || item.cTag!==base.cTag) {
+        if (!base) status('Opening '+item.name+' from OneDrive…');
+        const bytes=await downloadItem(item);
+        await withRebuildLock(async()=>{
+          const previous=base;
+          opened=!previous;refreshed=Boolean(previous);
+          base={itemId:item.id,name:item.name,eTag:item.eTag,cTag:item.cTag,bytes,backupDay:previous?.backupDay};
+          try {
+            const result=await rebuild(bytes,pending);
+            pending=result.kept;
+            skipped.push(...result.skipped);
+          } catch(error) {
+            base=previous;
+            throw error;
+          }
+          await store('readwrite','base',base);
+          await savePending();
+        });
+      } else if (item.eTag!==base.eTag) {
+        base.eTag=item.eTag;
+        await store('readwrite','base',base);
+      }
+      if (!pending.length) break;
+      status('Saving to OneDrive…');
+      let bytes, count;
+      await withRebuildLock(async()=>{
+        bytes=new Uint8Array(await (await exportWorkbook()).arrayBuffer());
+        count=pending.length;
+      });
+      await dailyBackup(item);
+      const response=await graph('/me/drive/items/'+encodeURIComponent(base.itemId)+'/content',
+        {method:'PUT',headers:{'If-Match':base.eTag,'Content-Type':excelType},body:bytes});
+      // 412: another device saved first. Get its copy, apply these changes again, retry.
+      if (response.status===412 && attempt<4) continue;
+      if (!response.ok) throw await graphError(response);
+      const result=await response.json();
+      base={...base,eTag:result.eTag,cTag:result.cTag,bytes:bytes.buffer};
+      pending=pending.slice(count);
+      saved=true;
+      await store('readwrite','base',base);
+      await savePending();
+      // Continue from exactly what was saved, so the next save starts clean.
+      await withRebuildLock(async()=>{
+        const result=await rebuild(base.bytes,pending);
+        pending=result.kept;
+        skipped.push(...result.skipped);
+      });
+      if (!pending.length) break;
+    }
+    syncProblem='';
+    const time=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+    if (skipped.length) status('Synced. Not applied, because the entry or account was changed on another device: '+skipped.join('; ')+'.');
+    else if (opened) status('Opened '+base.name+' from OneDrive.'+backupWarning);
+    else if (saved) status('Saved to OneDrive at '+time+'.'+backupWarning);
+    else if (refreshed) status('Updated with changes from another device at '+time+'.');
+  } catch(error) {
+    if (error instanceof SignInNeeded) {
+      needsSignIn=true;
+      status(error.message+(pending.length?' Your changes are kept on this device.':''));
+    } else if (error instanceof Offline) {
+      offline=true;
+      status(pending.length?'Offline. Your changes are kept on this device and will be saved to OneDrive when you are back online.'
+        : base?'Offline. Showing the copy kept on this device.':'Offline. Connect to the internet to open the ledger the first time.');
+    } else if (error.status===423) {
+      syncProblem='locked';
+      status('OneDrive says the Excel file is locked, probably because it is open in Excel. Close it there; the app will try again.');
+    } else {
+      syncProblem=error.message;
+      status('Could not sync with OneDrive. '+error.message+(pending.length?' Your changes are kept on this device.':''));
+    }
+  } finally {
+    syncing=false;
+    lastSync=Date.now();
+    showSyncState();
+    if (syncAgain) scheduleSync(500);
+  }
+}
+function showSyncState() {
+  const badge=get('fileState');
+  const count=pending.length;
+  const waiting=count+' change'+(count===1?'':'s');
+  let state='', text='';
+  if (!CONFIG.CLIENT_ID) [state,text]=['error','Setup needed'];
+  else if (syncing) [state,text]=['saving','Syncing…'];
+  else if (needsSignIn) [state,text]=['signin',count?waiting+' not synced':'Not signed in'];
+  else if (offline) [state,text]=['offline','Offline'+(count?' · '+waiting+' waiting':'')];
+  else if (syncProblem) [state,text]=['error',count?waiting+' not synced':'Sync problem'];
+  else if (count) [state,text]=['pending',waiting+' not synced'];
+  else if (base) [state,text]=['updated','Saved to OneDrive'];
+  badge.dataset.state=state;
+  badge.hidden=!state;
+  badge.textContent=text;
+  badge.title=base?.name??'';
+  get('syncNow').hidden=syncing || needsSignIn || !CONFIG.CLIENT_ID || !(count || offline || syncProblem);
+  get('signIn').hidden=!needsSignIn || !CONFIG.CLIENT_ID;
+  get('signOut').hidden=needsSignIn || !CONFIG.CLIENT_ID;
+}
+get('syncNow').onclick=()=>sync();
+get('signIn').onclick=()=>signIn('select_account').catch(error=>status('Could not start sign-in. '+error.message));
+get('signOut').onclick=async()=>{
+  const count=pending.length;
+  if (count && !confirm(count+' change'+(count===1?' has':'s have')+' not reached OneDrive yet. '+
+    'They stay on this device and are saved after you sign in again. Sign out?')) return;
+  localStorage.removeItem(AUTH_KEY);
+  localStorage.removeItem(ACCOUNT_KEY);
+  needsSignIn=true;
+  if (!count) {
+    // Nothing is waiting, so remove the bank data from this device too.
+    await store('readwrite','base',undefined).catch(()=>{});
+    base=null;workbook=null;
+    showWorkspace(false);
+  }
+  showSyncState();
+  status(count?'Signed out. Your unsynced changes are kept on this device.':'Signed out. The bank data was removed from this device.');
+};
+addEventListener('online',()=>{offline=false;scheduleSync(0);});
+addEventListener('offline',()=>{offline=true;showSyncState();});
+document.addEventListener('visibilitychange',()=>{
+  if (document.visibilityState==='visible' && Date.now()-lastSync>30000) scheduleSync(0);
+});
+setInterval(()=>{
+  if (document.visibilityState!=='visible' || syncing || needsSignIn) return;
+  if (pending.length || Date.now()-lastSync>5*60000) sync();
+},30000);
+async function start() {
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  }
+  if (!CONFIG.CLIENT_ID) {
+    showSyncState();
+    status('This app is not connected to Microsoft yet. Add the Application (client) ID to config.js; see SETUP.md.');
+    return;
+  }
+  let signInMessage='';
+  try {await finishSignIn();}
+  catch(error) {signInMessage=error.message;}
+  if (!signInMessage && await renewSignInSilently()) {status('Renewing your Microsoft sign-in…');return;}
+  needsSignIn=!localStorage.getItem(AUTH_KEY);
+  try {
+    base=await store('readonly','base')??null;
+    pending=await store('readonly','pending')??[];
+  } catch {}
+  if (base) {
+    try {
+      const result=await withRebuildLock(()=>rebuild(base.bytes,pending));
+      pending=result.kept;
+      status(result.skipped.length?'Some changes kept on this device could not be applied: '+result.skipped.join('; ')+'.'
+        : 'Opened the copy kept on this device'+(pending.length?' with '+pending.length+' unsynced change'+(pending.length===1?'':'s'):'')+'.');
+    } catch(error) {
+      base=null;
+      status('The copy kept on this device could not be opened. '+error.message);
+    }
+  } else status(needsSignIn?'Sign in with the Microsoft account that has the bank ledger in its OneDrive.':'Connecting to OneDrive…');
+  if (signInMessage) status(signInMessage);
+  showSyncState();
+  if (!needsSignIn) sync();
+}
+start();
+</script>
+</html>
