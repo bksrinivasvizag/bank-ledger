@@ -44,9 +44,15 @@ main{max-width:1200px;margin:0 auto;padding:10px 12px calc(84px + env(safe-area-
 .acct:hover,.entry:hover{background:#f4f8fd}
 .acct[aria-current=true]{background:var(--pale)}
 .acct .value{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
-.acct .name{display:grid;gap:2px}
+.amounts{display:grid;justify-items:end;gap:2px;text-align:right}
 .this-month{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .this-month strong{color:var(--red);font-weight:650}
+.this-month strong.extra{color:var(--green)}
+.this-month{white-space:nowrap}
+.bill-date{font-size:12px;color:var(--muted);white-space:nowrap}
+.amounts .bill-date{margin-top:-2px}
+#accountThisMonth{display:grid;justify-items:end;gap:2px}
+.account-head .amounts{margin-left:auto}
 .group-sub{padding:0 16px 6px;font-size:13px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
 .bill{margin-top:4px;font-size:14px}
 .bill .link{border:0;background:none;padding:0 2px;color:var(--blue);text-decoration:underline;font-size:14px}
@@ -152,7 +158,7 @@ fieldset input{width:auto}
    </nav>
    <section id="accountView" class="panel" aria-label="Account">
     <div class="chips" id="chips" role="group" aria-label="Accounts"></div>
-    <div class="account-head"><div><h2 id="accountName"></h2><div class="sub" id="accountKind"></div><div class="bill" id="billInfo"></div></div><div class="value" id="accountValue"></div></div>
+    <div class="account-head"><div><h2 id="accountName"></h2><div class="sub" id="accountKind"></div><div class="bill" id="billInfo"></div></div><div class="amounts"><div class="value" id="accountValue"></div><div id="accountThisMonth"></div></div></div>
     <p class="warning" id="accountWarning" hidden></p>
     <div id="entries"></div>
     <button type="button" class="more" id="showMore" hidden>Show more</button>
@@ -1116,18 +1122,23 @@ function cardBill(account) {
   const spent=since.reduce((sum,record)=>sum+pennies(record.payment??0),0);
   const paid=since.reduce((sum,record)=>sum+pennies(record.deposit??0),0);
   const billed=owedNow-spent+paid;
-  return {date,billed:billed/100,due:Math.max(0,owedNow-spent)/100};
+  // Below zero when more was paid than the bill: the extra is shown as a minus amount.
+  return {date,billed:billed/100,due:(owedNow-spent)/100};
 }
 function billText(bill) {
-  const when=' (bill of '+Number(bill.date.slice(8))+' '+monthNames[Number(bill.date.slice(5,7))-1]+')';
-  const text=bill.due>0?money.format(bill.due):bill.billed>0?'paid':'nothing due';
-  return {text,when,owing:bill.due>0};
+  const when='bill of '+Number(bill.date.slice(8))+' '+monthNames[Number(bill.date.slice(5,7))-1];
+  const text=bill.due>0?money.format(bill.due):bill.due<0?'−'+money.format(-bill.due):bill.billed>0?'paid':'nothing due';
+  return {text,when,state:bill.due>0?'owing':bill.due<0?'extra':''};
 }
 function thisMonthLine(bill) {
-  const {text,when,owing}=billText(bill);
+  // Two short lines under the amount due: "This month: ₹…" and the date of that bill.
+  const {text,when,state}=billText(bill);
   const line=element('span','this-month','This month: ');
-  line.append(owing?element('strong','',text):document.createTextNode(text),document.createTextNode(when));
-  return line;
+  line.append(state?element('strong',state,text):document.createTextNode(text));
+  const lines=document.createDocumentFragment();
+  // Paid more than the bill: nothing is due this month.
+  lines.append(line,element('span','bill-date',(state==='extra'?'No due · ':'')+when));
+  return lines;
 }
 function renderSummary() {
   const groups=get('summaryGroups');
@@ -1144,7 +1155,8 @@ function renderSummary() {
     groups.append(head);
     const bills=accounts.map(cardBill).filter(Boolean);
     if (bills.length) {
-      const due=bills.reduce((sum,bill)=>sum+pennies(bill.due),0)/100;
+      // What there is to pay: extra paid on one card doesn't lower another card's bill.
+      const due=bills.reduce((sum,bill)=>sum+Math.max(0,pennies(bill.due)),0)/100;
       groups.append(element('div','group-sub','This month: '+(due>0?money.format(due):'nothing to pay')));
     }
     for (const account of accounts) {
@@ -1152,11 +1164,12 @@ function renderSummary() {
       row.type='button';
       row.setAttribute('aria-current',String(showing()==='account'&&account===currentAccount()));
       const value=accountValue(account);
-      const name=element('span','name');
-      name.append(element('span','',account.name));
+      // Right side: the amount due, with this month's payment under it.
+      const amounts=element('span','amounts');
+      amounts.append(element('span','value '+value.className,value.text));
       const bill=cardBill(account);
-      if (bill) name.append(thisMonthLine(bill));
-      row.append(name,element('span','value '+value.className,value.text));
+      if (bill) amounts.append(thisMonthLine(bill));
+      row.append(element('span','',account.name),amounts);
       row.onclick=()=>openAccount(account.name);
       groups.append(row);
     }
@@ -1207,6 +1220,8 @@ function renderAccount() {
   const value=accountValue(account);
   get('accountValue').textContent=value.text;
   get('accountValue').className='value '+value.className;
+  const bill=cardBill(account);
+  get('accountThisMonth').replaceChildren(...(bill?[thisMonthLine(bill)]:[]));
   const info=get('billInfo');
   info.replaceChildren();
   info.hidden=account.kind!=='card';
@@ -1214,8 +1229,6 @@ function renderAccount() {
     const change=element('button','link',account.billingDay?'Change':'Set');
     change.type='button';
     change.onclick=()=>openBillingDialog(account);
-    const bill=cardBill(account);
-    if (bill) info.append(thisMonthLine(bill),element('br'));
     info.append(element('span','sub','Billing date: '+(account.billingDay?ordinal(account.billingDay)+' of each month':'not set')+' · '),change);
   }
   // Entries after the first balance whose Balance cell is empty are left out of the running balance.
