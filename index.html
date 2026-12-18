@@ -36,7 +36,13 @@ header .ghost{background:transparent;color:var(--pale);border-color:#6d9bcc}
 #status:empty{display:none}
 main{max-width:1200px;margin:0 auto;padding:10px 12px calc(84px + env(safe-area-inset-bottom))}
 .panel{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.net{padding:14px 16px;border-bottom:1px solid var(--line)}
+.net{padding:14px 16px}
+/* Summary: net position, bank accounts and credit cards each in a box of their own. */
+#summaryView{display:grid;gap:12px;align-content:start}
+#summaryGroups{display:grid;gap:12px}
+.group .group-head{padding:12px 16px 8px;background:var(--pale);color:var(--navy);font-size:14px}
+.group .group-sub{background:var(--pale);color:var(--navy);padding-bottom:8px}
+.group .group-head:has(+ .group-sub){padding-bottom:2px}
 .net .label,.group-head,.hint,.sub,.count{font-size:13px;color:var(--muted)}
 .net strong{display:block;font-size:26px;font-weight:650;font-variant-numeric:tabular-nums}
 .group-head{display:flex;justify-content:space-between;padding:10px 16px 4px;font-weight:600}
@@ -57,7 +63,7 @@ main{max-width:1200px;margin:0 auto;padding:10px 12px calc(84px + env(safe-area-
 .bill{margin-top:4px;font-size:14px}
 .bill .link{border:0;background:none;padding:0 2px;color:var(--blue);text-decoration:underline;font-size:14px}
 .in{color:var(--green)}.out,.due{color:var(--red)}
-.add-account{margin:12px 16px 14px;width:calc(100% - 32px);background:var(--pale);border-color:#b5d4f4;color:var(--navy);font-weight:600}
+.add-account{margin:0;width:100%;background:var(--pale);border-color:#b5d4f4;color:var(--navy);font-weight:600}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:10px 12px;border-bottom:1px solid var(--line);scrollbar-width:thin}
 .chip{white-space:nowrap;border-radius:999px;padding:5px 12px;font-size:14px}
 .chip[aria-pressed=true]{background:var(--pale);border-color:var(--blue);color:var(--navy);font-weight:650}
@@ -145,8 +151,8 @@ fieldset input{width:auto}
 <p id="status" role="status">Loading…</p>
 <main>
  <div id="workspace" data-view="summary" hidden>
-  <section id="summaryView" class="panel" aria-label="Summary">
-   <div class="net"><span class="label">Net position (banks minus card dues)</span><strong id="net"></strong></div>
+  <section id="summaryView" aria-label="Summary">
+   <div class="net panel"><span class="label">Net position (banks minus card dues)</span><strong id="net"></strong></div>
    <div id="summaryGroups"></div>
    <button type="button" class="add-account" id="addAccount">+ Add account</button>
   </section>
@@ -1141,14 +1147,17 @@ function thisMonthLine(bill) {
   return lines;
 }
 function renderSummary() {
-  const groups=get('summaryGroups');
-  groups.replaceChildren();
+  const summary=get('summaryGroups');
+  summary.replaceChildren();
   let net=0;
   for (const [kind,label] of [['bank','Bank accounts'],['card','Credit cards']]) {
     const accounts=workbook.accounts.filter(account=>account.kind===kind);
     if (!accounts.length) continue;
     const total=accounts.reduce((sum,account)=>sum+pennies(worth(account)),0)/100;
     net+=total;
+    const groups=element('section','panel group');
+    groups.setAttribute('aria-label',label);
+    summary.append(groups);
     const head=element('div','group-head');
     head.append(element('span','',label),
       element('span','',kind==='bank'?money.format(total):total<=0?money.format(-total)+' due':money.format(total)+' credit'));
