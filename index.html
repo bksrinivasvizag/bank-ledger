@@ -44,6 +44,12 @@ main{max-width:1200px;margin:0 auto;padding:10px 12px calc(84px + env(safe-area-
 .acct:hover,.entry:hover{background:#f4f8fd}
 .acct[aria-current=true]{background:var(--pale)}
 .acct .value{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.acct .name{display:grid;gap:2px}
+.this-month{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.this-month strong{color:var(--red);font-weight:650}
+.group-sub{padding:0 16px 6px;font-size:13px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.bill{margin-top:4px;font-size:14px}
+.bill .link{border:0;background:none;padding:0 2px;color:var(--blue);text-decoration:underline;font-size:14px}
 .in{color:var(--green)}.out,.due{color:var(--red)}
 .add-account{margin:12px 16px 14px;width:calc(100% - 32px);background:var(--pale);border-color:#b5d4f4;color:var(--navy);font-weight:600}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:10px 12px;border-bottom:1px solid var(--line);scrollbar-width:thin}
@@ -146,7 +152,7 @@ fieldset input{width:auto}
    </nav>
    <section id="accountView" class="panel" aria-label="Account">
     <div class="chips" id="chips" role="group" aria-label="Accounts"></div>
-    <div class="account-head"><div><h2 id="accountName"></h2><div class="sub" id="accountKind"></div></div><div class="value" id="accountValue"></div></div>
+    <div class="account-head"><div><h2 id="accountName"></h2><div class="sub" id="accountKind"></div><div class="bill" id="billInfo"></div></div><div class="value" id="accountValue"></div></div>
     <p class="warning" id="accountWarning" hidden></p>
     <div id="entries"></div>
     <button type="button" class="more" id="showMore" hidden>Show more</button>
@@ -200,6 +206,15 @@ fieldset input{width:auto}
  </form>
 </dialog>
 
+<dialog id="billingDialog" aria-labelledby="billingTitle">
+ <form id="billingForm" novalidate>
+  <h2 id="billingTitle">Billing date</h2>
+  <p class="hint">The day of the month the card's bill is made. This month's payment is what you owed before that day, less what you have paid since.</p>
+  <label>Bill is made on<select id="billingDay" class="billing-days"></select></label>
+  <div class="actions"><span class="spacer"></span><button type="button" id="cancelBilling">Cancel</button><button type="submit" class="primary">Save</button></div>
+ </form>
+</dialog>
+
 <dialog id="accountDialog" aria-labelledby="accountTitle">
  <form id="accountForm" novalidate>
   <h2 id="accountTitle">Add account</h2>
@@ -212,6 +227,7 @@ fieldset input{width:auto}
    <label><span id="openingLabel">Balance now (₹)</span><input id="openingAmount" type="number" step=".01" inputmode="decimal" placeholder="0"></label>
    <label>As on<input id="openingDate" type="date"></label>
   </div>
+  <label id="newBillingField" hidden>Billing date (optional)<select id="newBillingDay" class="billing-days"></select></label>
   <p class="hint">Adds a new tab with this name to the Excel file. To stop showing an account later, hide its tab in Excel.</p>
   <p class="error" id="accountError" role="alert"></p>
   <div class="actions"><span class="spacer"></span><button type="button" id="cancelAccount">Cancel</button><button type="submit" class="primary">Add account</button></div>
@@ -238,6 +254,8 @@ const highlightColors={yellow:'#fff3ce',green:'#dcf3da',blue:'#dceeff',pink:'#fb
 const highlightFormula=color=>'N("Bank Ledger highlight '+color+'")=0';
 // A hidden Excel name on each tab added by the app records whether it is a bank or a card.
 const KIND_NAME='BankLedger_Kind';
+// A card's billing day (1-31) is kept in the workbook as a hidden name for that tab.
+const BILLING_NAME='BankLedger_BillingDay';
 const crcTable=Array.from({length:256},(_,byte)=>{
   for (let bit=0;bit<8;bit++) byte=(byte>>>1)^((byte&1)?0xedb88320:0);
   return byte;
@@ -614,9 +632,13 @@ async function openWorkbook(buffer,name) {
   const flag=all(book,'workbookPr')[0]?.getAttribute('date1904');
   const epoch=flag==='1'||flag==='true'?Date.UTC(1904,0,1):Date.UTC(1899,11,30);
   const opened={name,parts,book,rels,types,strings,epoch,accounts:[],bookDirty:false,formulasAdded:false,needsFullCalc:false};
-  const kinds=new Map();
+  const kinds=new Map(), billing=new Map();
   for (const item of all(book,'definedName')) {
     if (item.getAttribute('name')===KIND_NAME) kinds.set(Number(item.getAttribute('localSheetId')),item.textContent.replaceAll('"','').trim());
+    if (item.getAttribute('name')===BILLING_NAME) {
+      const day=Number(item.textContent.replaceAll('"','').trim());
+      if (Number.isInteger(day) && day>=1 && day<=31) billing.set(Number(item.getAttribute('localSheetId')),day);
+    }
   }
   const sheets=all(book,'sheet');
   for (const [index,sheet] of sheets.entries()) {
@@ -628,7 +650,10 @@ async function openWorkbook(buffer,name) {
     const path=target.startsWith('/')?target.slice(1):'xl/'+target.replace(/^\.\//,'');
     if (!parts.has(path)) continue;
     const account=readAccount(opened,xml(await readPart(parts,path)),path,sheet.getAttribute('name'),index,kinds.get(index));
-    if (account) opened.accounts.push(account);
+    if (account) {
+      account.billingDay=account.kind==='card'?billing.get(index)??null:null;
+      opened.accounts.push(account);
+    }
   }
   if (!opened.accounts.length) unsupported('No account tabs were found. Each tab needs a header row with Date, Description, Deposit, Payment and Balance.');
   // An ID on more than one row (a row copied in Excel copies its hidden ID) can't say which row
@@ -788,6 +813,36 @@ function validSheetName(name) {
     return 'There is already a tab named “'+name+'”.';
   return '';
 }
+function definedNames() {
+  const book=workbook.book, root=book.documentElement;
+  let names=all(book,'definedNames')[0];
+  if (!names) {
+    names=book.createElementNS(mainNS,'definedNames');
+    const after=['calcPr','oleSize','customWorkbookViews','pivotCaches','smartTagPr','smartTagTypes','webPublishing',
+      'fileRecoveryPr','webPublishObjects','extLst'];
+    root.insertBefore(names,Array.from(root.children).find(node=>after.includes(node.localName))??null);
+  }
+  return names;
+}
+function applyBillingDay(account,day) {
+  if (account.kind!=='card') unsupported('Only credit cards have a billing date.');
+  if (day!==null && !(Number.isInteger(day) && day>=1 && day<=31)) unsupported('Choose a day from 1 to 31.');
+  for (const item of all(workbook.book,'definedName'))
+    if (item.getAttribute('name')===BILLING_NAME && Number(item.getAttribute('localSheetId'))===account.index) item.remove();
+  if (day) {
+    const item=workbook.book.createElementNS(mainNS,'definedName');
+    item.setAttribute('name',BILLING_NAME);
+    item.setAttribute('localSheetId',account.index);
+    item.setAttribute('hidden','1');
+    item.textContent=String(day);
+    definedNames().append(item);
+  } else {
+    const names=all(workbook.book,'definedNames')[0];
+    if (names && !names.children.length) names.remove();
+  }
+  account.billingDay=day||null;
+  workbook.bookDirty=true;
+}
 function applyAddAccount(change) {
   const name=change.name.trim();
   // Already added by an earlier save of this same change.
@@ -814,13 +869,7 @@ function applyAddAccount(change) {
   sheet.setAttributeNS(relationNS,'r:id',rid);
   all(book,'sheets')[0].append(sheet);
   const index=sheets.length;
-  let names=all(book,'definedNames')[0];
-  if (!names) {
-    names=book.createElementNS(mainNS,'definedNames');
-    const after=['calcPr','oleSize','customWorkbookViews','pivotCaches','smartTagPr','smartTagTypes','webPublishing',
-      'fileRecoveryPr','webPublishObjects','extLst'];
-    root.insertBefore(names,Array.from(root.children).find(node=>after.includes(node.localName))??null);
-  }
+  const names=definedNames();
   const kindName=book.createElementNS(mainNS,'definedName');
   kindName.setAttribute('name',KIND_NAME);
   kindName.setAttribute('localSheetId',index);
@@ -848,6 +897,8 @@ function applyAddAccount(change) {
     '</sheetData><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>';
   const account=readAccount(workbook,xml(source),path,name,index,change.kind);
   account.dirty=true;
+  account.billingDay=null;
+  if (change.kind==='card' && change.billingDay) applyBillingDay(account,change.billingDay);
   workbook.parts.set(path,{method:0,crc:0,size:0,bytes:new Uint8Array()});
   workbook.accounts.push(account);
   const opening=Number(change.opening)||0;
@@ -1047,6 +1098,37 @@ function accountValue(account) {
   if (own>0) return {text:money.format(own)+' credit',className:'in'};
   return {text:money.format(0),className:''};
 }
+// This month's card payment: what was owed before the latest billing date, less what has been
+// paid to the card since then. Spending since the billing date belongs to next month's bill.
+const ordinal=day=>day+(day%10===1&&day!==11?'st':day%10===2&&day!==12?'nd':day%10===3&&day!==13?'rd':'th');
+function latestBillDate(day,now=today()) {
+  let year=Number(now.slice(0,4)), month=Number(now.slice(5,7));
+  const dayIn=(y,m)=>Math.min(day,new Date(Date.UTC(y,m,0)).getUTCDate());  // the 31st is the last day in shorter months
+  if (Number(now.slice(8,10))<dayIn(year,month)) {month--;if (!month) {month=12;year--;}}
+  return year+'-'+String(month).padStart(2,'0')+'-'+String(dayIn(year,month)).padStart(2,'0');
+}
+function cardBill(account) {
+  if (account.kind!=='card' || !account.billingDay) return null;
+  const date=latestBillDate(account.billingDay);
+  // Only entries that are part of the running balance count, like the balance itself.
+  const since=account.records.filter(record=>/^\d{4}-\d{2}-\d{2}$/.test(record.date) && record.date>=date && record.balance!==null);
+  const owedNow=-pennies(worth(account));
+  const spent=since.reduce((sum,record)=>sum+pennies(record.payment??0),0);
+  const paid=since.reduce((sum,record)=>sum+pennies(record.deposit??0),0);
+  const billed=owedNow-spent+paid;
+  return {date,billed:billed/100,due:Math.max(0,owedNow-spent)/100};
+}
+function billText(bill) {
+  const when=' (bill of '+Number(bill.date.slice(8))+' '+monthNames[Number(bill.date.slice(5,7))-1]+')';
+  const text=bill.due>0?money.format(bill.due):bill.billed>0?'paid':'nothing due';
+  return {text,when,owing:bill.due>0};
+}
+function thisMonthLine(bill) {
+  const {text,when,owing}=billText(bill);
+  const line=element('span','this-month','This month: ');
+  line.append(owing?element('strong','',text):document.createTextNode(text),document.createTextNode(when));
+  return line;
+}
 function renderSummary() {
   const groups=get('summaryGroups');
   groups.replaceChildren();
@@ -1060,12 +1142,21 @@ function renderSummary() {
     head.append(element('span','',label),
       element('span','',kind==='bank'?money.format(total):total<=0?money.format(-total)+' due':money.format(total)+' credit'));
     groups.append(head);
+    const bills=accounts.map(cardBill).filter(Boolean);
+    if (bills.length) {
+      const due=bills.reduce((sum,bill)=>sum+pennies(bill.due),0)/100;
+      groups.append(element('div','group-sub','This month: '+(due>0?money.format(due):'nothing to pay')));
+    }
     for (const account of accounts) {
       const row=element('button','acct');
       row.type='button';
       row.setAttribute('aria-current',String(showing()==='account'&&account===currentAccount()));
       const value=accountValue(account);
-      row.append(element('span','',account.name),element('span','value '+value.className,value.text));
+      const name=element('span','name');
+      name.append(element('span','',account.name));
+      const bill=cardBill(account);
+      if (bill) name.append(thisMonthLine(bill));
+      row.append(name,element('span','value '+value.className,value.text));
       row.onclick=()=>openAccount(account.name);
       groups.append(row);
     }
@@ -1116,6 +1207,17 @@ function renderAccount() {
   const value=accountValue(account);
   get('accountValue').textContent=value.text;
   get('accountValue').className='value '+value.className;
+  const info=get('billInfo');
+  info.replaceChildren();
+  info.hidden=account.kind!=='card';
+  if (account.kind==='card') {
+    const change=element('button','link',account.billingDay?'Change':'Set');
+    change.type='button';
+    change.onclick=()=>openBillingDialog(account);
+    const bill=cardBill(account);
+    if (bill) info.append(thisMonthLine(bill),element('br'));
+    info.append(element('span','sub','Billing date: '+(account.billingDay?ordinal(account.billingDay)+' of each month':'not set')+' · '),change);
+  }
   // Entries after the first balance whose Balance cell is empty are left out of the running balance.
   const firstBalance=Math.min(...[...account.exprs.keys()],account.lastBalanceRow||Infinity);
   const missing=account.records.filter(record=>record.row>firstBalance && (record.deposit||record.payment) &&
@@ -1385,9 +1487,30 @@ function openAccountDialog() {
 function updateOpeningLabel() {
   const card=get('accountForm').elements.newAccountKind.value==='card';
   get('openingLabel').textContent=card?'Amount owed now (₹)':'Balance now (₹)';
+  get('newBillingField').hidden=!card;
 }
 for (const input of get('accountForm').elements.newAccountKind) input.onchange=updateOpeningLabel;
 get('addAccount').onclick=openAccountDialog;
+for (const select of document.querySelectorAll('.billing-days')) {
+  select.append(new Option('Not set',''),...Array.from({length:31},(_,index)=>new Option(ordinal(index+1)+' of each month',index+1)));
+}
+let billingAccount=null;
+function openBillingDialog(account) {
+  if (!workbook || account.kind!=='card') return;
+  billingAccount=account.name;
+  get('billingTitle').textContent='Billing date: '+account.name;
+  get('billingDay').value=account.billingDay??'';
+  get('billingDialog').showModal();
+  get('billingDay').focus();
+}
+get('cancelBilling').onclick=()=>get('billingDialog').close();
+get('billingForm').onsubmit=event=>{
+  event.preventDefault();
+  const day=Number(get('billingDay').value)||null;
+  const account=accountNamed(billingAccount);
+  if (account && day!==(account.billingDay??null) && !userChange({type:'billingDay',account:account.name,day})) return;
+  get('billingDialog').close();
+};
 get('cancelAccount').onclick=()=>get('accountDialog').close();
 get('accountForm').onsubmit=event=>{
   event.preventDefault();
@@ -1397,7 +1520,8 @@ get('accountForm').onsubmit=event=>{
   const opening=asNumber(get('openingAmount').value)??0;
   const date=get('openingDate').value||today();
   const kind=get('accountForm').elements.newAccountKind.value;
-  if (!userChange({type:'addAccount',name,kind,opening,date,id:newRowId()})) return;
+  const billingDay=kind==='card'?Number(get('newBillingDay').value)||null:null;
+  if (!userChange({type:'addAccount',name,kind,opening,date,id:newRowId(),billingDay})) return;
   get('accountDialog').close();
   openAccount(name);
 };
@@ -1470,6 +1594,7 @@ function applyChange(change) {
     return;
   }
   const account=changeAccount(change.account);
+  if (change.type==='billingDay') return applyBillingDay(account,change.day);
   if (change.type==='add') {
     const record=applyAdd(account,change.entry);
     if (record===ALREADY_DONE) return ALREADY_DONE;
@@ -1487,6 +1612,7 @@ function describeChange(change) {
   if (change.type==='addAccount') return 'New account “'+change.name+'”';
   if (change.type==='transfer') return 'Transfer of '+money.format(change.amount)+' from '+change.from+' to '+change.to;
   if (change.type==='add') return 'New entry “'+change.entry.description+'” in '+change.account;
+  if (change.type==='billingDay') return 'Billing date of '+change.account;
   const description=JSON.parse(change.target.key)[1]||'an entry';
   return ({edit:'Edit of',delete:'Deleting',highlight:'Highlight on'}[change.type]??'Change to')+' “'+description+'” in '+change.account;
 }
