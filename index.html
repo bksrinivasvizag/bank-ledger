@@ -257,6 +257,14 @@ const pennies=value=>Math.round(Number(value??0)*100);
 const blank=value=>value===null||value===undefined||(typeof value==='string'&&!value.trim());
 const colIndex=letters=>[...letters].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0);
 const splitRef=ref=>{const m=/^([A-Z]+)(\d+)$/.exec(ref);return m?[m[1],Number(m[2])]:[ref,0];};
+const colName=number=>{let name='';for (;number>0;number=Math.floor((number-1)/26)) name=String.fromCharCode(65+(number-1)%26)+name;return name;};
+async function fingerprint(buffer) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+// Every row gets a short random ID in a hidden column headed "ID", so a change made on one device
+// finds exactly the same row on another, even when two rows look identical or rows were added above.
+const newRowId=()=>Array.from(crypto.getRandomValues(new Uint32Array(2)),n=>n.toString(36).padStart(7,'0')).join('');
+const ALREADY_DONE=Symbol('already done');
 const displayDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value.slice(8,10)+'-'+value.slice(5,7)+'-'+value.slice(0,4):value;
 const today=()=>{const now=new Date();return new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);};
 const cleanText=value=>String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g,'');
@@ -497,8 +505,17 @@ function readAccount(book,doc,path,name,index,storedKind) {
   const text=(column,row)=>String(readCell(cells.get(column+row),book.strings)??'').trim().toLowerCase();
   const header=ordered.slice(0,6).find(row=>text('A',row)==='date' && text('E',row)==='balance');
   if (!header) return null;
+  // The ID column: the one headed "ID", or else the first column after everything the tab uses
+  // (some tabs keep side calculations to the right of Notes).
+  let idColumn=null, lastColumn=6;
+  for (const [address,cell] of cells) {
+    const [column,row]=splitRef(address);
+    const number=colIndex(column);
+    if (number>6 && row===header && text(column,row)==='id') idColumn=column;
+    if (cell.children.length) lastColumn=Math.max(lastColumn,number);
+  }
   const account={name,index,path,doc,data,rows,cells,header,exprs:new Map(),records:[],styles:{},
-    lastUsed:header,lastBalanceRow:0,balance:null,dirty:false};
+    lastUsed:header,lastBalanceRow:0,balance:null,dirty:false,idColumn:idColumn??colName(lastColumn+1),deletedIds:new Set()};
   const anchors=new Map();
   for (const row of ordered) {
     const cell=cells.get('E'+row);
@@ -530,10 +547,16 @@ function readAccount(book,doc,path,name,index,storedKind) {
     const hasBalance=account.exprs.has(row) || !blank(v.E);
     if (hasBalance) account.lastBalanceRow=row;
     if (hasBalance || ['A','B','C','D','F'].some(column=>!blank(v[column]))) account.lastUsed=row;
-    if (['A','B','C','D','F'].every(column=>blank(v[column]))) continue;
+    const id=readCell(cells.get(account.idColumn+row),book.strings);
+    const rowId=blank(id)?null:String(id).trim();
+    if (['A','B','C','D','F'].every(column=>blank(v[column]))) {
+      // A deleted entry: the app empties and hides the row but keeps its ID.
+      if (rowId) account.deletedIds.add(rowId);
+      continue;
+    }
     account.records.push({account,row,date:dateText(v.A,book.epoch),
       description:blank(v.B)?'':String(v.B),deposit:asNumber(v.C),payment:asNumber(v.D),
-      balance:typeof v.E==='number'?v.E:null,notes:blank(v.F)?'':String(v.F),highlightColor:colors.get(row)});
+      balance:typeof v.E==='number'?v.E:null,notes:blank(v.F)?'':String(v.F),highlightColor:colors.get(row),id:rowId});
   }
   if (account.lastBalanceRow) {
     const value=readCell(cells.get('E'+account.lastBalanceRow),book.strings);
@@ -674,7 +697,11 @@ function recalc(account) {
   account.balance=typeof last==='number'?last:null;
 }
 const handTypedBalance=(account,record)=>account.cells.has('E'+record.row) && !account.exprs.has(record.row) && record.balance!==null;
+const hasId=(account,id)=>account.deletedIds.has(id) || account.records.some(record=>record.id===id);
 function applyAdd(account,entry) {
+  // The same entry, with the same ID, is already in this copy: it was saved before (for example,
+  // OneDrive took the upload but its answer never arrived), so don't add it a second time.
+  if (entry.id && hasId(account,entry.id)) return ALREADY_DONE;
   const row=account.lastUsed+1;
   setCell(account,row,'A','date',entry.date);
   setCell(account,row,'B','text',entry.description);
@@ -686,11 +713,12 @@ function applyAdd(account,entry) {
     : (account.sign>0?'ROUND(C'+row+'-D'+row+',2)':'ROUND(D'+row+'-C'+row+',2)');
   setCell(account,row,'E','number',null,formula);
   if (entry.notes) setCell(account,row,'F','text',entry.notes);
+  if (entry.id) setCell(account,row,account.idColumn,'text',entry.id);
   account.exprs.set(row,formula);
   account.lastUsed=account.lastBalanceRow=row;
   workbook.formulasAdded=true;
   const record={account,row,date:entry.date,description:entry.description,deposit:entry.deposit,
-    payment:entry.payment,balance:null,notes:entry.notes||''};
+    payment:entry.payment,balance:null,notes:entry.notes||'',id:entry.id||null};
   account.records.push(record);
   recalc(account);
   return record;
@@ -714,6 +742,7 @@ function applyDelete(account,record) {
   // The row stays (hidden) so that later Balance formulas keep pointing at the right rows.
   for (const column of 'ABCDF') if (account.cells.has(column+record.row)) setCell(account,record.row,column,'text',null);
   rowNode(account,record.row).setAttribute('hidden','1');
+  if (record.id) account.deletedIds.add(record.id);
   account.records=account.records.filter(item=>item!==record);
   recalc(account);
 }
@@ -729,6 +758,10 @@ function validSheetName(name) {
 }
 function applyAddAccount(change) {
   const name=change.name.trim();
+  // Already added by an earlier save of this same change.
+  const existing=workbook.accounts.find(account=>account.name.toLowerCase()===name.toLowerCase());
+  if (existing && change.id && (hasId(existing,change.id) || (!Number(change.opening) && existing.kind===change.kind && !existing.records.length)))
+    return ALREADY_DONE;
   const problem=validSheetName(name);
   if (problem) {const error=new Error(problem);error.conflict=true;throw error;}
   let number=1;
@@ -791,7 +824,7 @@ function applyAddAccount(change) {
     const owed=change.kind==='card';
     const toDeposit=owed?opening<0:opening>0;
     applyAdd(account,{date:change.date,description:'Opening balance',deposit:toDeposit?Math.abs(opening):null,
-      payment:toDeposit?null:Math.abs(opening),notes:''});
+      payment:toDeposit?null:Math.abs(opening),notes:'',id:change.id});
   }
   return account;
 }
@@ -855,8 +888,52 @@ async function writeExcelHighlights(parts,accounts) {
   }
   return null;
 }
+function addRowIds(account) {
+  const column=account.idColumn, number=colIndex(column);
+  if (blank(readCell(account.cells.get(column+account.header),workbook.strings))) {
+    setCell(account,account.header,column,'text','ID');
+    const style=account.cells.get('F'+account.header)?.getAttribute('s');
+    if (style) account.cells.get(column+account.header).setAttribute('s',style);
+  }
+  for (const record of account.records) {
+    if (record.id) continue;
+    record.id=newRowId();
+    setCell(account,record.row,column,'text',record.id);
+  }
+  // Hide the ID column, splitting any column setting that also covers other columns.
+  const doc=account.doc;
+  let cols=all(doc,'cols')[0];
+  const covering=cols?Array.from(cols.children).filter(col=>Number(col.getAttribute('min'))<=number && Number(col.getAttribute('max'))>=number):[];
+  if (covering.length===1 && Number(covering[0].getAttribute('min'))===number && Number(covering[0].getAttribute('max'))===number &&
+    covering[0].getAttribute('hidden')==='1') return;
+  if (!cols) {
+    cols=doc.createElementNS(mainNS,'cols');
+    doc.documentElement.insertBefore(cols,account.data);
+  }
+  for (const col of covering) {
+    const min=Number(col.getAttribute('min')), max=Number(col.getAttribute('max'));
+    const piece=(from,to)=>{
+      const copy=col.cloneNode(false);
+      copy.setAttribute('min',from);copy.setAttribute('max',to);
+      cols.insertBefore(copy,col);
+      return copy;
+    };
+    if (min<number) piece(min,number-1);
+    piece(number,number).setAttribute('hidden','1');
+    if (max>number) piece(number+1,max);
+    col.remove();
+  }
+  if (!covering.length) {
+    const col=doc.createElementNS(mainNS,'col');
+    for (const [name,value] of [['min',number],['max',number],['width',16],['hidden',1],['customWidth',1]]) col.setAttribute(name,value);
+    cols.insertBefore(col,Array.from(cols.children).find(item=>Number(item.getAttribute('min'))>number)??null);
+  }
+  account.dirty=true;
+}
 async function exportWorkbook() {
   const parts=new Map(workbook.parts);
+  // Rows typed in Excel get their ID the next time the app saves.
+  for (const account of workbook.accounts) addRowIds(account);
   const pack=async document=>packPart(utf8.encode(new XMLSerializer().serializeToString(document)));
   const dirty=workbook.accounts.filter(account=>account.dirty);
   if (workbook.formulasAdded && parts.has('xl/calcChain.xml')) {
@@ -885,7 +962,7 @@ async function exportWorkbook() {
       const [first,last]=(dimension.getAttribute('ref')||'A1').split(':');
       const lastRow=Math.max(account.lastUsed,...account.rows.keys());
       const lastColumn=last?splitRef(last)[0]:'F';
-      dimension.setAttribute('ref',(first||'A1').replace(/\d+$/,'')+'1:'+(colIndex(lastColumn)>=6?lastColumn:'F')+lastRow);
+      dimension.setAttribute('ref',(first||'A1').replace(/\d+$/,'')+'1:'+colName(Math.max(colIndex(lastColumn),6,colIndex(account.idColumn)))+lastRow);
     }
     parts.set(account.path,await pack(account.doc));
   }
@@ -1075,7 +1152,7 @@ function showWorkspace(visible) {
 // ---------------------------------------------------------------------------
 // New entry / edit entry
 // ---------------------------------------------------------------------------
-let editing=null, entryType='payment', chosenColor=null;
+let editing=null, editingTarget=null, entryType='payment', chosenColor=null;
 function fillAccountPicker(select,value) {
   select.replaceChildren(...workbook.accounts.map(account=>new Option(account.name+(account.kind==='card'?' (card)':''),account.name)));
   if (value && accountNamed(value)) select.value=value;
@@ -1114,6 +1191,7 @@ function paintSwatches() {
 function openEntryDialog(record) {
   if (!workbook) return;
   editing=record||null;
+  editingTarget=record?targetOf(record):null;
   get('entryForm').reset();
   get('entryError').textContent='';
   const account=record?record.account:currentAccount();
@@ -1168,7 +1246,20 @@ get('entryDescription').oninput=()=>{
     .slice(0,12).map(text=>new Option(text,text)));
 };
 const recordKey=record=>JSON.stringify([record.date,record.description,record.deposit,record.payment,record.notes]);
-const targetOf=record=>({row:record.row,key:recordKey(record)});
+// A change remembers its row by ID, and also by its details, its place among identical rows and
+// the rows around it, for rows that have no ID yet.
+const rowsInOrder=account=>[...account.records].sort((a,b)=>a.row-b.row);
+function neighbours(record,ordered) {
+  const index=ordered.indexOf(record);
+  return [ordered[index-1],ordered[index+1]].map(item=>item?recordKey(item):null);
+}
+function targetOf(record) {
+  const key=recordKey(record);
+  const ordered=rowsInOrder(record.account);
+  const twins=ordered.filter(item=>recordKey(item)===key);
+  const [before,after]=neighbours(record,ordered);
+  return {row:record.row,key,id:record.id??null,nth:twins.indexOf(record),twins:twins.length,before,after};
+}
 get('entryForm').onsubmit=event=>{event.preventDefault();saveEntry(false);};
 get('saveAnother').onclick=()=>saveEntry(true);
 function saveEntry(another) {
@@ -1178,24 +1269,27 @@ function saveEntry(another) {
   const description=get('entryDescription').value.trim();
   const notes=get('entryNotes').value.trim();
   if (editing) {
+    // The entry as it is now (the file may have been updated since the window opened).
+    const record=entryNow();
+    if (!record) return fail(changedElsewhere);
     const deposit=asNumber(get('editDeposit').value), payment=asNumber(get('editPayment').value);
     if ((deposit??0)<0 || (payment??0)<0) return fail('Amounts can’t be negative.');
-    if (!(deposit>0 || payment>0) && (editing.deposit || editing.payment)) return fail('Enter a Deposit or a Payment.');
-    if (!date && /^\d{4}-\d{2}-\d{2}$/.test(editing.date)) return fail('Enter a date.');
-    if (!description && editing.description.trim()) return fail('Enter a description.');
+    if (!(deposit>0 || payment>0) && (record.deposit || record.payment)) return fail('Enter a Deposit or a Payment.');
+    if (!date && /^\d{4}-\d{2}-\d{2}$/.test(record.date)) return fail('Enter a date.');
+    if (!description && record.description.trim()) return fail('Enter a description.');
     // Leave text alone when only spaces around it differ from what Excel has.
     const keep=(input,original)=>input===original.trim()?original:input;
-    const next={date:date||editing.date,description:keep(description,editing.description),
-      deposit,payment,notes:keep(notes,editing.notes)};
+    const next={date:date||record.date,description:keep(description,record.description),
+      deposit,payment,notes:keep(notes,record.notes)};
     const fields={};
-    for (const field of ['date','description','notes']) if (next[field]!==editing[field]) fields[field]=next[field];
-    for (const field of ['deposit','payment']) if (pennies(next[field])!==pennies(editing[field]) || (next[field]===null)!==(editing[field]===null)) fields[field]=next[field];
-    const account=editing.account, target=targetOf(editing);
+    for (const field of ['date','description','notes']) if (next[field]!==record[field]) fields[field]=next[field];
+    for (const field of ['deposit','payment']) if (!sameValue(field,next[field],record[field])) fields[field]=next[field];
+    const account=record.account;
     const color=chosenColor??null;
-    if (Object.keys(fields).length && !userChange({type:'edit',account:account.name,target,fields})) return;
-    if (color!==(editing.highlightColor??null)) {
-      const moved=Object.keys(fields).length?{row:editing.row,key:recordKey(editing)}:target;
-      if (!userChange({type:'highlight',account:account.name,target:moved,color})) return;
+    if (Object.keys(fields).length && !userChange({type:'edit',account:account.name,target:targetOf(record),fields})) return;
+    if (color!==(record.highlightColor??null)) {
+      // targetOf after the edit: the row's new details.
+      if (!userChange({type:'highlight',account:account.name,target:targetOf(record),color})) return;
     }
     get('entryDialog').close();
     return;
@@ -1207,11 +1301,11 @@ function saveEntry(another) {
   if (entryType==='transfer') {
     const from=get('fromAccount').value, to=get('toAccount').value;
     if (from===to) return fail('Choose two different accounts.');
-    change={type:'transfer',from,to,amount,date,notes,
+    change={type:'transfer',from,to,amount,date,notes,fromId:newRowId(),toId:newRowId(),
       fromDescription:description||'Transfer to '+to,toDescription:description||'Transfer from '+from};
   } else {
     if (!description) return fail('Enter a description.');
-    change={type:'add',account:get('entryAccount').value,entry:{date,description,notes,
+    change={type:'add',account:get('entryAccount').value,entry:{date,description,notes,id:newRowId(),
       deposit:entryType==='deposit'?amount:null,payment:entryType==='payment'?amount:null}};
   }
   if (chosenColor) change.color=chosenColor;
@@ -1227,10 +1321,19 @@ function saveEntry(another) {
   get('saved').textContent='Saved “'+(change.type==='transfer'?change.fromDescription:description)+'” ('+plain.format(amount)+'). Enter the next one.';
   get('amount').focus();
 }
+const changedElsewhere='This entry was changed on another device. Close this window and open the entry again.';
+function entryNow() {
+  try {
+    const record=findTarget(changeAccount(editing.account.name),editingTarget);
+    return record===ALREADY_DONE?null:record;
+  } catch {return null;}
+}
 get('deleteEntry').onclick=()=>{
   if (!editing) return;
-  if (!confirm('Delete “'+(editing.description.trim()||'this entry')+'” from '+editing.account.name+'?')) return;
-  if (userChange({type:'delete',account:editing.account.name,target:targetOf(editing)})) get('entryDialog').close();
+  const record=entryNow();
+  if (!record) {get('entryError').textContent=changedElsewhere;return;}
+  if (!confirm('Delete “'+(record.description.trim()||'this entry')+'” from '+record.account.name+'?')) return;
+  if (userChange({type:'delete',account:record.account.name,target:targetOf(record)})) get('entryDialog').close();
 };
 
 // ---------------------------------------------------------------------------
@@ -1260,7 +1363,7 @@ get('accountForm').onsubmit=event=>{
   const opening=asNumber(get('openingAmount').value)??0;
   const date=get('openingDate').value||today();
   const kind=get('accountForm').elements.newAccountKind.value;
-  if (!userChange({type:'addAccount',name,kind,opening,date})) return;
+  if (!userChange({type:'addAccount',name,kind,opening,date,id:newRowId()})) return;
   get('accountDialog').close();
   openAccount(name);
 };
@@ -1274,11 +1377,46 @@ get('accountForm').onsubmit=event=>{
 let base=null;            // the workbook as last synced: {itemId,name,eTag,cTag,bytes,backupDay}
 let pending=[];           // changes not yet saved to OneDrive
 let busyRebuilding=false;
-function conflict(message) {const error=new Error(message);error.conflict=true;return error;}
-function findTarget(account,target) {
-  const matches=account.records.filter(record=>recordKey(record)===target.key);
-  if (!matches.length) throw conflict('The entry was changed or removed on another device.');
-  return matches.reduce((best,record)=>Math.abs(record.row-target.row)<Math.abs(best.row-target.row)?record:best);
+function conflict(message='The entry was changed or removed on another device.') {const error=new Error(message);error.conflict=true;return error;}
+const sameValue=(field,a,b)=>['deposit','payment'].includes(field)?(a===null)===(b===null)&&pennies(a)===pennies(b):a===b;
+function findTarget(account,target,change) {
+  if (target.id) {
+    if (account.deletedIds.has(target.id)) {
+      // The row was deleted. A delete is then already done; anything else can't be applied.
+      if (change?.type==='delete') return ALREADY_DONE;
+      throw conflict();
+    }
+    const record=account.records.find(item=>item.id===target.id);
+    if (record) {
+      if (recordKey(record)===target.key || change?.type==='highlight') return record;
+      // Already changed to the new values: this change was saved before.
+      if (change?.type==='edit' && Object.entries(change.fields).every(([field,value])=>sameValue(field,record[field],value)))
+        return ALREADY_DONE;
+      throw conflict();
+    }
+    // No row has this ID (for example, another device gave the rows their IDs first):
+    // find the row by its details instead, below.
+  }
+  const ordered=rowsInOrder(account);
+  const matches=ordered.filter(record=>recordKey(record)===target.key);
+  if (!matches.length) {
+    if (change?.type==='delete') return ALREADY_DONE;
+    throw conflict();
+  }
+  // Changes kept from the previous version of the app: closest row, as before.
+  if (target.twins===undefined)
+    return matches.reduce((best,record)=>Math.abs(record.row-target.row)<Math.abs(best.row-target.row)?record:best);
+  if (matches.length===1 && target.twins===1) return matches[0];
+  // Identical rows keep their order when rows are added or removed elsewhere.
+  if (matches.length===target.twins && matches[target.nth]) return matches[target.nth];
+  const byPlace=matches.filter(record=>{
+    const [before,after]=neighbours(record,ordered);
+    return before===target.before && after===target.after;
+  });
+  if (byPlace.length===1) return byPlace[0];
+  const description=JSON.parse(target.key)[1]||'this entry';
+  throw conflict('There are '+matches.length+' identical entries “'+description+'” in '+account.name+
+    ', so the app could not tell which one was meant. Open the entry again and redo the change');
 }
 function changeAccount(name) {
   const account=accountNamed(name);
@@ -1290,18 +1428,22 @@ function applyChange(change) {
   if (change.type==='transfer') {
     const from=changeAccount(change.from), to=changeAccount(change.to);
     if (from===to) unsupported('Choose two different accounts.');
-    const paid=applyAdd(from,{date:change.date,description:change.fromDescription,deposit:null,payment:change.amount,notes:change.notes});
-    const received=applyAdd(to,{date:change.date,description:change.toDescription,deposit:change.amount,payment:null,notes:change.notes});
+    // Saved before: both sides are written together, so either ID being there means it's done.
+    if ((change.fromId && hasId(from,change.fromId)) || (change.toId && hasId(to,change.toId))) return ALREADY_DONE;
+    const paid=applyAdd(from,{date:change.date,description:change.fromDescription,deposit:null,payment:change.amount,notes:change.notes,id:change.fromId});
+    const received=applyAdd(to,{date:change.date,description:change.toDescription,deposit:change.amount,payment:null,notes:change.notes,id:change.toId});
     if (change.color) for (const record of [paid,received]) {record.highlightColor=change.color;record.account.dirty=true;}
     return;
   }
   const account=changeAccount(change.account);
   if (change.type==='add') {
     const record=applyAdd(account,change.entry);
+    if (record===ALREADY_DONE) return ALREADY_DONE;
     if (change.color) {record.highlightColor=change.color;account.dirty=true;}
     return record;
   }
-  const record=findTarget(account,change.target);
+  const record=findTarget(account,change.target,change);
+  if (record===ALREADY_DONE) return ALREADY_DONE;
   if (change.type==='edit') return applyEdit(account,record,change.fields);
   if (change.type==='delete') return applyDelete(account,record);
   if (change.type==='highlight') {record.highlightColor=change.color??undefined;account.dirty=true;return;}
@@ -1316,13 +1458,15 @@ function describeChange(change) {
 }
 function userChange(change) {
   if (busyRebuilding) {alert('Syncing with OneDrive. Try again in a moment.');return false;}
-  try {applyChange(change);}
+  let result;
+  try {result=applyChange(change);}
   catch(error) {
     // A failed change may have touched the workbook; rebuild it from the saved copy.
     alert(error.message);
     if (base) withRebuildLock(()=>rebuild(base.bytes,pending)).catch(()=>{});
     return false;
   }
+  if (result===ALREADY_DONE) {renderAll();return true;}
   pending.push(change);
   savePending();
   showSyncState();
@@ -1359,7 +1503,8 @@ async function rebuild(bytes,changes) {
   workbook=opened;
   const kept=[], skipped=[];
   for (const change of changes) {
-    try {applyChange(change);kept.push(change);}
+    // A change that is already in this copy is finished: drop it.
+    try {if (applyChange(change)!==ALREADY_DONE) kept.push(change);}
     catch(error) {
       // Start again from the file so a half-applied change leaves nothing behind.
       skipped.push(describeChange(change)+(error.conflict?'':' ('+error.message.replace(/\.$/,'')+')'));
@@ -1541,13 +1686,32 @@ async function sync() {
   showSyncState();
   const skipped=[];
   let saved=false, refreshed=false, opened=false;
+  const forget=()=>store('readwrite','unconfirmed',undefined).catch(()=>{});
   try {
+    // An upload whose answer never arrived (connection lost, app closed): see below.
+    let unconfirmed=await store('readonly','unconfirmed').catch(()=>null);
     for (let attempt=0;;attempt++) {
       const item=await remoteItem();
       offline=false;
+      if (unconfirmed && base && item.id===base.itemId && item.cTag===base.cTag) {
+        // OneDrive's copy is unchanged, so that upload never arrived. The changes are still waiting.
+        unconfirmed=null;
+        await forget();
+      }
       if (!base || item.id!==base.itemId || item.cTag!==base.cTag) {
         if (!base) status('Opening '+item.name+' from OneDrive…');
         const bytes=await downloadItem(item);
+        if (unconfirmed) {
+          // If OneDrive's copy is exactly the file this device uploaded, that upload did succeed:
+          // its changes are already in the file, so they must not be applied a second time.
+          if (await fingerprint(bytes)===unconfirmed.hash) {
+            pending=pending.slice(unconfirmed.count);
+            saved=true;
+            await savePending();
+          }
+          unconfirmed=null;
+          await forget();
+        }
         await withRebuildLock(async()=>{
           const previous=base;
           opened=!previous;refreshed=Boolean(previous);
@@ -1575,8 +1739,14 @@ async function sync() {
         count=pending.length;
       });
       await dailyBackup(item);
+      // Remember what is being uploaded, in case the upload arrives but OneDrive's answer doesn't.
+      unconfirmed={hash:await fingerprint(bytes),count};
+      await store('readwrite','unconfirmed',unconfirmed).catch(()=>{});
       const response=await graph('/me/drive/items/'+encodeURIComponent(base.itemId)+'/content',
         {method:'PUT',headers:{'If-Match':base.eTag,'Content-Type':excelType},body:bytes});
+      // OneDrive answered: whatever it said, there is nothing unconfirmed any more.
+      unconfirmed=null;
+      await forget();
       // 412: another device saved first. Get its copy, apply these changes again, retry.
       if (response.status===412 && attempt<4) continue;
       if (!response.ok) throw await graphError(response);
@@ -1654,6 +1824,7 @@ get('signOut').onclick=async()=>{
   if (!count) {
     // Nothing is waiting, so remove the bank data from this device too.
     await store('readwrite','base',undefined).catch(()=>{});
+    await store('readwrite','unconfirmed',undefined).catch(()=>{});
     base=null;workbook=null;
     showWorkspace(false);
   }
