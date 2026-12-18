@@ -265,6 +265,21 @@ async function fingerprint(buffer) {
 // finds exactly the same row on another, even when two rows look identical or rows were added above.
 const newRowId=()=>Array.from(crypto.getRandomValues(new Uint32Array(2)),n=>n.toString(36).padStart(7,'0')).join('');
 const ALREADY_DONE=Symbol('already done');
+// The ID cell holds "<random>.<check>", where the check is a short hash of the row's details. If a row
+// is sorted away from its ID, or edited in Excel, the check no longer matches and the row is treated
+// as having no ID (the app then finds it by its details, and gives it a new ID at the next save).
+function idCheck(text) {
+  let hash=0x811c9dc5;
+  for (let index=0;index<text.length;index++) hash=Math.imul(hash^text.charCodeAt(index),0x01000193)>>>0;
+  return hash.toString(36);
+}
+// A row's details exactly as the app reads them from the cells.
+function cellDetails(cells,row,book) {
+  const value=column=>readCell(cells.get(column+row),book.strings);
+  const v={A:value('A'),B:value('B'),C:value('C'),D:value('D'),F:value('F')};
+  return {date:dateText(v.A,book.epoch),description:blank(v.B)?'':String(v.B),deposit:asNumber(v.C),payment:asNumber(v.D),
+    notes:blank(v.F)?'':String(v.F)};
+}
 const displayDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value.slice(8,10)+'-'+value.slice(5,7)+'-'+value.slice(0,4):value;
 const today=()=>{const now=new Date();return new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);};
 const cleanText=value=>String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g,'');
@@ -515,7 +530,7 @@ function readAccount(book,doc,path,name,index,storedKind) {
     if (cell.children.length) lastColumn=Math.max(lastColumn,number);
   }
   const account={name,index,path,doc,data,rows,cells,header,exprs:new Map(),records:[],styles:{},
-    lastUsed:header,lastBalanceRow:0,balance:null,dirty:false,idColumn:idColumn??colName(lastColumn+1),deletedIds:new Set()};
+    lastUsed:header,lastBalanceRow:0,balance:null,dirty:false,idColumn:idColumn??colName(lastColumn+1),deletedIds:new Set(),checkFailures:0};
   const anchors=new Map();
   for (const row of ordered) {
     const cell=cells.get('E'+row);
@@ -547,16 +562,21 @@ function readAccount(book,doc,path,name,index,storedKind) {
     const hasBalance=account.exprs.has(row) || !blank(v.E);
     if (hasBalance) account.lastBalanceRow=row;
     if (hasBalance || ['A','B','C','D','F'].some(column=>!blank(v[column]))) account.lastUsed=row;
-    const id=readCell(cells.get(account.idColumn+row),book.strings);
-    const rowId=blank(id)?null:String(id).trim();
+    const idText=readCell(cells.get(account.idColumn+row),book.strings);
+    const cellText=blank(idText)?'':String(idText).trim();
+    const dot=cellText.lastIndexOf('.');
+    const random=dot<0?cellText:cellText.slice(0,dot), check=dot<0?null:cellText.slice(dot+1);
     if (['A','B','C','D','F'].every(column=>blank(v[column]))) {
       // A deleted entry: the app empties and hides the row but keeps its ID.
-      if (rowId) account.deletedIds.add(rowId);
+      if (random) account.deletedIds.add(random);
       continue;
     }
-    account.records.push({account,row,date:dateText(v.A,book.epoch),
-      description:blank(v.B)?'':String(v.B),deposit:asNumber(v.C),payment:asNumber(v.D),
-      balance:typeof v.E==='number'?v.E:null,notes:blank(v.F)?'':String(v.F),highlightColor:colors.get(row),id:rowId});
+    const record={account,row,...cellDetails(cells,row,book),
+      balance:typeof v.E==='number'?v.E:null,highlightColor:colors.get(row),id:null};
+    // An ID without a check comes from the first version of the IDs and is taken as it is.
+    if (random && (check===null || check===idCheck(recordKey(record)))) record.id=random;
+    else if (random) account.checkFailures++;
+    account.records.push(record);
   }
   if (account.lastBalanceRow) {
     const value=readCell(cells.get('E'+account.lastBalanceRow),book.strings);
@@ -611,6 +631,18 @@ async function openWorkbook(buffer,name) {
     if (account) opened.accounts.push(account);
   }
   if (!opened.accounts.length) unsupported('No account tabs were found. Each tab needs a header row with Date, Description, Deposit, Payment and Balance.');
+  // An ID on more than one row (a row copied in Excel copies its hidden ID) can't say which row
+  // it means, so none of those rows keeps it. They get new IDs at the next save.
+  const uses=new Map();
+  const count=id=>uses.set(id,(uses.get(id)??0)+1);
+  for (const account of opened.accounts) {
+    for (const record of account.records) if (record.id) count(record.id);
+    for (const id of account.deletedIds) count(id);
+  }
+  for (const account of opened.accounts) {
+    for (const record of account.records) if (record.id && uses.get(record.id)>1) {record.id=null;account.repeatedIds=(account.repeatedIds??0)+1;}
+    for (const id of [...account.deletedIds]) if (uses.get(id)>1) account.deletedIds.delete(id);
+  }
   return opened;
 }
 // What the account adds to your net position, rounded to paise: a bank balance,
@@ -896,9 +928,11 @@ function addRowIds(account) {
     if (style) account.cells.get(column+account.header).setAttribute('s',style);
   }
   for (const record of account.records) {
-    if (record.id) continue;
-    record.id=newRowId();
-    setCell(account,record.row,column,'text',record.id);
+    if (!record.id) record.id=newRowId();
+    // The check is worked out from the cells themselves, the same way they are read back.
+    const wanted=record.id+'.'+idCheck(recordKey(cellDetails(account.cells,record.row,workbook)));
+    const current=readCell(account.cells.get(column+record.row),workbook.strings);
+    if (current!==wanted) setCell(account,record.row,column,'text',wanted);
   }
   // Hide the ID column, splitting any column setting that also covers other columns.
   const doc=account.doc;
@@ -1744,9 +1778,11 @@ async function sync() {
       await store('readwrite','unconfirmed',unconfirmed).catch(()=>{});
       const response=await graph('/me/drive/items/'+encodeURIComponent(base.itemId)+'/content',
         {method:'PUT',headers:{'If-Match':base.eTag,'Content-Type':excelType},body:bytes});
-      // OneDrive answered: whatever it said, there is nothing unconfirmed any more.
-      unconfirmed=null;
-      await forget();
+      if (!response.ok) {
+        // OneDrive answered and did not take the file, so nothing was saved.
+        unconfirmed=null;
+        await forget();
+      }
       // 412: another device saved first. Get its copy, apply these changes again, retry.
       if (response.status===412 && attempt<4) continue;
       if (!response.ok) throw await graphError(response);
@@ -1756,6 +1792,9 @@ async function sync() {
       saved=true;
       await store('readwrite','base',base);
       await savePending();
+      // Only now that the saved changes are off the waiting list is the upload no longer unconfirmed.
+      unconfirmed=null;
+      await forget();
       // Continue from exactly what was saved, so the next save starts clean.
       await withRebuildLock(async()=>{
         const result=await rebuild(base.bytes,pending);
